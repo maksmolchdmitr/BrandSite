@@ -80,7 +80,9 @@
               </button>
               <select v-if="isFountain" class="soundButton" :value="viewerState.view" :aria-label="$t('items.view')" @change="viewer?.setView(Number($event.target.value))">
                 <option value="0">{{ $t('items.closeView') }}</option>
+                <option value="4">{{ $t('items.bowlsView') }}</option>
                 <option value="1">{{ $t('items.pondView') }}</option>
+                <option value="3">{{ $t('items.deckView') }}</option>
                 <option value="2">{{ $t('items.topView') }}</option>
               </select>
               <button v-else class="soundButton" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
@@ -241,7 +243,7 @@ export default defineComponent({
       this.viewerState.ready = false;
       try {
         const { createItemViewer } = await import('@/items/createItemViewer.js');
-        const createFountain = this.isFountain ? (await import('@/items/semenovFountain.js')).createFountain : undefined;
+        const createFountain = this.isFountain ? (await import('@/items/semenovFountain.js')).loadFountain : undefined;
         await this.$nextTick();
         if (this.destroyed || attempt !== this.loadAttempt) return;
         this.viewer = markRaw(createItemViewer(this.$refs.viewport, {

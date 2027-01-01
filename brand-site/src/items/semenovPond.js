@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { buildPerimeter } from './semenovArchitecture.js';
+import { treeCrowns } from './semenovMaterials.js';
 
 // Metres, x along the long axis, z towards the cultural centre.
 // Trace the shoreline independently of the two projecting staircases.
@@ -21,41 +23,18 @@ export function shoreline(pad = 0) {
 
 export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,wood,globe}) {
   const {sin,cos,PI} = Math;
-  const path = finish('Rose paving',0xb98d81);
-  const grass = finish('Lawns',0x6a813e);
-  const plank = finish('Weathered decking',0x837d78);
-  const timber = finish('Timber fascia',0x8c704d);
-  const asphalt = finish('Road surface',0x64666a);
+  const path = finish('Rose paving',0xfff0ec);
+  const grass = finish('Lawns',0x9aca60);
+  const plank = finish('Weathered decking',0xf3f3ff);
+  const timber = finish('Timber fascia',0xb6b9b8);
+  const asphalt = finish('Road surface',0xafc5d6);
   const ochre = finish('Canopy',0xdab43d);
-  const bark = finish('Trunks',0x4c4031);
+  const bark = finish('Trunks',0xc0c6d1);
   const pale = finish('Limewash',0xe8e5da);
   const trim = finish('Stone coping',0xb3ada4);
-  const board = finish('Deck nosing',0x8b8077);
-  // Texture coordinates come from the assembled geometry, so joints continue
-  // across adjoining pieces of the promenade.
-  function surface(mat, scale, stagger, axis = 'xz') {
-    mat.customProgramCacheKey = () => mat.name;
-    mat.onBeforeCompile = shader => {
-      shader.vertexShader = 'varying vec3 site;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n site = position;');
-      shader.fragmentShader = 'varying vec3 site;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-        #include <color_fragment>
-        vec2 st = site.${axis} * vec2(${scale}) + vec2(.15,.43);
-        st.x += mod(floor(st.y),2.) * ${stagger};
-        vec2 edge = abs(fract(st)-.5);
-        vec2 lines = 1.-smoothstep(vec2(.46),vec2(.5),edge);
-        float tile = fract(sin(dot(floor(st),vec2(12.9898,78.233)))*4375.5);
-        float grain = fract(sin(dot(floor(st*vec2(110.,15.)),vec2(25.95,39.17)))*1083.);
-        float detail = 1.-smoothstep(.2,1.3,length(fwidth(st)));
-        diffuseColor.rgb *= mix(.95,(.7+.3*min(lines.x,lines.y))*(.81+.22*tile+.16*grain),detail);
-      `);
-    };
-  }
-  surface(path,'2.6,4.9','0.5');
-  surface(plank,'6.7,.32','0.');
-  surface(timber,'6.7,0.22','0.','xy');
-  surface(board,'.36,6.8','0.');
-  surface(grass,'1.7,1.9','0.32');
+  const board = finish('Deck nosing',0xeef1f6);
+  const logs = finish('Roundwood',0xfff9df);
+  const gap = finish('Under the decking',0x1d2121);
   const top = 1.28;
   function slab(mat, outer, inner, y, depth) {
     if (inner) outer.holes.push(inner);
@@ -66,29 +45,58 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   slab(asphalt,rectangle(57,32),rectangle(49,25),top-0.14,1.6);
   slab(path,rectangle(49,25),shoreline(2.95),top,1.56);
   slab(plank,shoreline(2.95),shoreline(),top,0.23);
-  slab(timber,shoreline(3),shoreline(0.035),top-0.22,1.28);
+  slab(timber,shoreline(3),shoreline(0.035),top-0.22,.47);
+  slab(gap,shoreline(3),shoreline(.83),top-.64,.71);
+  for (const s of [-1,1]) box(board,0,top+.007,s*17.98,65.6,.026,.13);
+  // Half-round timber cladding with an open shadow gap above the water.
+  function fascia(x1,z1,x2,z2,y0,y1) {
+    const length = Math.hypot(x2-x1,z2-z1);
+    const n = Math.ceil(length/.142);
+    for(let i=0;i<n;i++) {
+      const t = (i+.5)/n;
+      const x=x1+(x2-x1)*t,z=z1+(z2-z1)*t;
+      const height = y1-y0+.015*Math.sin(i*42.3);
+      disk(logs,x,y1-height/2,z,length/n*.513,height,8);
+      if (i%18===8 && y0>.18) box(stone,x,y0/2-.012,z,.088,y0+.058,.088);
+    }
+  }
   slab(board,shoreline(0.18),shoreline(-0.025),top+0.012,0.08);
-  const rail = (x1,z1,x2,z2,floral=false) => {
+  const rail = (x1,z1,x2,z2,floral=true) => {
+    fascia(x1,z1,x2,z2,.58,top-.084);
     const length = Math.hypot(x2-x1,z2-z1);
     const a = -Math.atan2(z2-z1,x2-x1);
-    const n = Math.ceil(length/1.94);
-    for (const h of [0.1,0.93]) box(iron,(x1+x2)/2,top+h,(z1+z2)/2,length,0.043,0.048,a);
-    if (floral) {
-      // Forged flower stems on the two viewing platforms.
-      const point = (t,y) => [x1+(x2-x1)*t,top+y,z1+(z2-z1)*t];
-      for(const side of [-1,1]) {
-        line(iron,[point(.5,.1),point(.5+side*.17,.46),point(.5+side*.49,.81)],.016,6);
-        orb(iron,...point(.5+side*.22,.54),.075,.046,.075);
-      }
-      line(iron,[point(.5,.11),point(.44,.49),point(.51,.75)],.014,6);
-      orb(iron,...point(.51,.75),.058);
+    const n = Math.max(1,Math.round(length/2.84));
+    for (const h of [.035,.931,.977]) box(iron,(x1+x2)/2,top+h,(z1+z2)/2,length,.018,.033,a);
+    for (let i=0;i<=n;i++) {
+      const x=x1+(x2-x1)*i/n, z=z1+(z2-z1)*i/n;
+      box(iron,x,top+.51,z,.058,1.02,.058,a);
+      orb(iron,x,top+1.04,z,.037);
     }
-    for (let i=0;i<=n*7;i++) {
-      const t = i/(n*7), x = x1+(x2-x1)*t, z = z1+(z2-z1)*t;
-      if (i%7===0) {
-        box(iron,x,top+.5,z,.063,1,.063,a);
-        orb(iron,x,top+1.018,z,.054);
-      } else if (!floral) box(iron,x,top+.51,z,.017,.84,.017,a);
+    for (let i=0;i<n;i++) {
+      const at = (u,h) => {
+        const t=(i+u)/n;
+        return [x1+(x2-x1)*t,top+h,z1+(z2-z1)*t];
+      };
+      for(let j=1;j<18;j++) {
+        const t=j/18, y=.04+.56*Math.sin(Math.PI*Math.abs(t-.5))**2;
+        box(iron,...at(t,(.931+y)/2),.011,.931-y,.011,a);
+        if (j%3===0) orb(iron,...at(t,.951),.018);
+      }
+      if (!floral) continue;
+      for(const mirror of [1,-1]) {
+        const pos=(u,h)=>at(mirror===1?u:1-u,h);
+        const curl=(pts,r=.008)=>line(iron,pts.map(([u,h])=>pos(u,h)),r,13);
+        curl([[.5,.04],[.38,.14],[.22,.48],[.13,.575],[.03,.54],[.06,.46],[.085,.51]]);
+        curl([[.035,.04],[.14,.085],[.204,.21],[.16,.32],[.125,.21]]);
+        curl([[.32,.04],[.25,.1],[.2,.3],[.29,.34],[.32,.22],[.275,.21]]);
+        curl([[.02,.12],[.04,.21],[.095,.24],[.14,.09]]);
+        const [x,y,z] = pos(.43,.64);
+        const sign=mirror;
+        for (const [w,h,angle] of [[.06,.124,.74],[.052,.083,-.52]]) {
+          add(iron,new T.SphereGeometry(1,7,5).scale(w,h,.009).rotateZ(sign*angle),
+            x+sign*(angle>0?-.04:.03)*cos(a),y+(angle>0?.02:-.03),z-sign*(angle>0?-.04:.03)*sin(a),a);
+        }
+      }
     }
   };
   function bench(x,z,s) {
@@ -97,6 +105,14 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
       box(iron,x+dx,top+.71,z+s*.24,.06,.58,.055);
       box(iron,x+dx,top+.426,z,.086,.055,.59);
     }
+    for (const side of [-1,1]) {
+      line(iron,[[x+side*1.04,top+.36,z-.23],[x+side*1.04,top+.688,z-.18],
+        [x+side*1.04,top+.72,z+.18],[x+side*1.04,top+.38,z+.23]],.023,8);
+    }
+    const bx=x+1.82;
+    add(iron,new T.CylinderGeometry(.238,.166,.585,8),bx,top+.34,z);
+    disk(gap,bx,top+.635,z,.208,.006,8);
+    for(const side of [-1,1]) box(iron,bx+.215*side,top+.334,z,.023,.67,.025);
     for (let i=0;i<5;i++) box(wood,x,top+.48,z-.22+i*.11,2.77,.048,.095);
     for (let i=0;i<4;i++) box(wood,x,top+.625+i*.112,z+s*.222,2.77,.097,.046);
   }
@@ -120,9 +136,11 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     const left = mid-width/2, right = mid+width/2;
     for (let i=0;i<5;i++) {
       const y = top-i*.192, z = s*(14.74-i*.752);
-      box(timber,mid,y/2-.117,z,width,y+.22,.753);
+      box(gap,mid,y-.125,z,width,.18,.72);
+      if (i===4) fascia(left,z-s*.33,right,z-s*.33,.064,y-.045);
       box(board,mid,y-.029,z,width+.06,.058,.768);
       box(iron,mid,y-.065,z-s*.376,width,.026,.02);
+
     }
     rail(-32.7,s*15.19,left,s*15.19);
     rail(right,s*15.19,32.7,s*15.19);
@@ -140,7 +158,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     const rotation = s>0 ? PI : 0;
     deck.absarc(cx,0,radius,rotation-angle,rotation+angle);
     deck.closePath();
-    slab(timber,deck,null,top-.08,top+.1);
+    slab(timber,deck,null,top-.08,.59);
     const cap = new T.Shape(deck.getPoints(32));
     slab(plank,cap,null,top,.09);
     for(let i=0;i<13;i++) {
@@ -165,25 +183,6 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
       for(const da of [-.24,.24]) disk(iron,x+2.87*sin(b+da),top+1.8,2.87*cos(b+da),.016,2.56,6);
     }
   }
-  // Procedural branch clusters. Every leaf shares the same geometry.
-  const leafShape = new T.PlaneGeometry(1,1);
-  // Several pointed leaves per twig, drawn into a single cutout texture.
-  const pixels = new Uint8Array(96*96*4);
-  for (let j = 0; j<17; j++) {
-    const a = j*2.39, r = Math.sqrt(j/17)*30;
-    for(let i=0;i<96*96;i++) {
-      const dx = i%96-48-r*sin(a), dy = Math.floor(i/96)-48-r*cos(a);
-      const u = (dx*cos(a)-dy*sin(a))/9, v = (dx*sin(a)+dy*cos(a))/17;
-      if (Math.abs(u)+v*v > 1) continue;
-      const shade = Math.round(153+49*(u+.55)+21*v);
-      pixels.set([shade,shade,shade,255],i*4);
-    }
-  }
-  const leafTexture = new T.DataTexture(pixels,96,96);
-  leafTexture.generateMipmaps = true;
-  leafTexture.magFilter = T.LinearFilter;
-  leafTexture.minFilter = T.LinearMipmapLinearFilter;
-  leafTexture.needsUpdate = true;
   const trees = [];
   function tree(x,z,h,r,clipped) {
     const y = top+h;
@@ -191,7 +190,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     if (clipped) box(bark,x,top+.012,z,1.28,.026,1.28);
     lathe(bark,[[r*.086,top],[r*.065,top+.28],[r*.04,y]],9,x,z);
     if (!clipped) disk(pale,x,top+.54,z,r*.069,1.08,9);
-    for(let i=0;i<7;i++) {
+    for(let i=0;i<6;i++) {
       const a = i*2.39;
       line(bark,[[x,y-h*.52,z],[x+.23*r*sin(a),y-h*.26,z+.23*r*cos(a)],
         [x+.66*r*sin(a),y+.28*r*rand(),z+.66*r*cos(a)]],r*.018,4);
@@ -200,8 +199,8 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   for(const s of [-1,1]) {
     for(const x of [-18.65,-7.22,4.21,15.64,27.07]) {
       if ((x===15.64 && s===-1) || (x===27.07 && s===-1)) continue;
-      const rad = 1.59+rand()*.65;
-      tree(x,s*19.52,2.1+rad*.81,rad,true);
+      const rad = 1.75+rand()*.49;
+      tree(x,s*19.52,2.06+rad*.75,rad,true);
     }
     for (const z of [-8,8]) tree(41*s,z,3.2,1.52,true);
     box(trim,0,top-.04,s*24.94,98,.12,.17);
@@ -210,19 +209,11 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   box(grass,1,top+.02,23.14,27,.065,3.54);
   box(grass,27,top+.02,23.14,19,.065,3.54);
   box(grass,-48,top+.02,11.38,1.93,.065,9.9);
-  for (let i=0;i<12;i++) tree(-24+i*4.38,-23+rand(),4+rand()*2.9,1.65+rand()*1.1,false);
+  for (let i=0;i<12;i++) tree(-24+i*4.38,-23+rand(),3.6+rand()*4.6,1.92+rand()*1.38,false);
   for (let i=0;i<8;i++) tree(-12+i*2.14,25+rand(),5+rand()*3.4,2.34+rand()*1.4,false);
 
   tree(28,23,4.65,2.66,false);
-  // Background masses for the perimeter of Lenin Square. Only the elevations
-  // facing the pond are detailed. The pond itself remains the focus.
-  const cream = finish('Plasterwork',0xe2d6c3);
-  const mustard = finish('Ochre stucco',0xcea654);
-  const ochreBrick = finish('Cultural centre',0xe9ca97);
-  const slate = finish('Roofing',0x67737f,.18,.64);
-  const brick = finish('Brickwork',0x9e5942);
-  const panes = finish('Window glass',0x374957,.46,.21);
-  const park = finish('Park grass',0x52632d);
+  const park = finish('Park grass',0x8bc270);
   slab(park,rectangle(128,114),rectangle(49,25),1.01,1.3);
   box(asphalt,0,1.068,-29.3,207,.12,8.52);
   box(asphalt,-55,1.066,0,9,.12,180);
@@ -241,82 +232,65 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   }
   for(const z of [-19,-11,-4,4,11,18,26]) {
     if (z>6) tree(-48+rand(),z,6.1+rand()*3.1,3.1+rand(),false);
-    tree(64+rand()*3,z,6.1+rand()*4,3.3+rand()*1.5,false);
+    if (z>9 || z<-14) tree(64+rand()*3,z,7.8+rand()*3,3.2+rand()*1.5,false);
   }
   for(const x of [-71,-65,-43,-39,-12,-6,0,13,16,30,36,41,78]) {
     tree(x,-35+rand(),4.3+rand()*3.8,2.8+rand()*1.24,false);
   }
-  function block(mat,x,z,yaw,width,depth,h,bays,floors) {
-    // All coordinates relative to the centre of the principal facade.
-    function part(m,u,y,d,w,hh,t) {
-      box(m,x+u*cos(yaw)+d*sin(yaw),y+1.1,z-u*sin(yaw)+d*cos(yaw),w,hh,t,yaw);
-    }
-    part(mat,0,h/2,-depth/2,width,h,depth);
-    part(stone,0,.33,-depth/2,width+.18,.66,depth+.2);
-    part(cream,0,h-.3,-depth/2,width+.34,.24,depth+.31);
-    part(cream,0,h-.66,-depth/2,width+.12,.105,depth+.11);
-    part(slate,0,h-.03,-depth/2,width+.6,.23,depth+.65);
-    const roof = new T.CylinderGeometry(.54,1,1,4).rotateY(PI/4).scale(width*.724,1.84,depth*.725);
-    add(slate,roof,x-depth*.5*sin(yaw),h+2.01,z-depth*.5*cos(yaw),yaw);
-    for(const k of [-1,1]) part(cream,k*(width*.5-.3),h/2,.055,.6,h,.14);
-    for(let i=0;i<bays;i++) {
-      const u = (i-(bays-1)/2)*(width-1.6)/bays;
-      for(let j=0;j<floors;j++) {
-        const loft = (h-.7)/floors, y = loft*(j+.53);
-        const w = Math.min(1.63,(width-1.6)/bays*.52), hh = loft*.61;
-        part(cream,u,y,.065,w+.28,hh+.26,.12);
-        part(panes,u,y,.14,w,hh,.066);
-        part(pale,u,y,.19,.06,hh,.06);
-        part(pale,u,y+hh*.18,.2,w,.06,.062);
-        part(pale,u,y-hh*.54,.17,w+.41,.112,.22);
-      }
-    }
-    if (floors===2) part(cream,0,(h-.7)/2,.12,width,.16,.28);
-  }
-  block(mustard,-87,20,PI/2,39,16,9,13,2);
-  block(cream,-68,-8,PI/2,16,22,8.6,5,2);
-  block(brick,-86,-36,PI/2,17,17,7.3,5,2);
-  block(cream,6,-41,0,10,12,6.7,3,2);
-  block(cream,62,-42,0,54,10,7,17,2);
-  block(brick,-36,-54,0,37,17,8,11,2);
-  block(ochreBrick,21.2,27.5,PI,13.8,12,9.3,5,2);
-  block(ochreBrick,51.4,26.8,PI,13.8,12,9.3,5,2);
-  block(ochreBrick,36.3,36.1,PI,17.1,23,11.1,5,2);
-  block(ochreBrick,11.4,44,-PI/2,11,24,10.5,4,2);
-  block(ochreBrick,13,67,-PI/2,26,13,10.5,7,2);
-  for (const z of [-18,-11,-4,3]) tree(-49.3,z,3.56,1.93,true);
+  buildPerimeter({add,box,orb,disk,line,finish,rand,pale,stone,iron});
+  box(asphalt,101,1.066,0,9,.12,162);
+  box(path,110,1.083,2,9,.126,75);
+  box(path,78,1.034,1,44,.075,33);
+  for (const z of [-40,-31,-22,-12,11,23,32]) tree(92,z,5.86+rand()*2.2,3.54,false);
+  for (const z of [-18,-11,-4,3]) tree(-49.3,z,3.36,1.73,true);
   for (const z of [18,25,32,39,46,53]) tree(-71,z,7.56,4.23,false);
   for (const z of [-16,4,19]) tree(53.8,z,4.1,2.1,true);
   for (const x of [-48,-32,37,43]) tree(x,23,6,3.4,false);
   for (let i=0;i<13;i++) tree(-96+rand()*3,-53+9*i,6.4+rand()*6,3.53+rand()*2.9,false);
-  const leafMaterial = finish('Linden foliage',0xffffff);
-  leafMaterial.side = T.DoubleSide;
-  leafMaterial.map = leafTexture;
-  leafMaterial.alphaTest = .38;
-  const leafCount = (x,z) => (Math.abs(x)>46 || Math.abs(z)>32) ? 225 : 315;
-  const count = trees.reduce((v,t)=>v+leafCount(t.x,t.z),0);
-  const canopy = new T.InstancedMesh(leafShape,leafMaterial,count);
-  canopy.name = 'Foliage';
-  canopy.castShadow = canopy.receiveShadow = true;
-  const dummy = new T.Object3D();
-  const c = new T.Color();
-  let idx = 0;
-  const interior = finish('Shaded crowns',0x30421a);
-  for (const {x,y,z,r,clipped} of trees) {
-    const height = clipped ? .8 : 1.34;
-    orb(interior,x,y,z,.82*r,.77*r*height,.82*r);
-    for(let i=0;i<leafCount(x,z);i++) {
-      const a = rand()*2*PI, b = rand()*2-1, s = Math.sqrt(1-b*b);
-      const l = r*(.77+.22*rand()+.065*sin(7*a)*sin(9*b));
-      const size = r*(.27+.26*rand());
-      dummy.position.set(x+s*l*sin(a),y+b*l*height,z+s*l*cos(a));
-      dummy.rotation.set(rand()*PI,a+rand(),rand()*2*PI);
-      dummy.scale.set(size,size*1.35,size);
-      dummy.updateMatrix();
-      canopy.setMatrixAt(idx,dummy.matrix);
-      c.setHSL(.223+rand()*.055,.43+rand()*.24,.056+.118*rand()+.075*(1+b));
-      canopy.setColorAt(idx++,c);
-    }
-  }
-  return canopy;
+  for (let i=0;i<17;i++) tree(-101+rand()*4,-61+i*7.9,8+rand()*5.6,4.7,false);
+  for (let i=0;i<16;i++) tree(-84+i*11,-86+rand()*4,9+rand()*4.1,5.53,false);
+  for (const x of [51,54,60]) tree(x,-20+rand()*4,9.3+rand()*2.4,3.3,false);
+  tree(-9.45,21.9,6.3,4.14,false);
+  tree(-47.5,5.7,7.8,5.28,false);
+  tree(-46.5,11.9,8.2,4.13,false);
+  tree(37.8,-12.1,8.12,3.25,false);
+  tree(43,-15.6,8.85,3.9,false);
+  tree(52,-24.3,8.24,2.91,false);
+  tree(83,-8.4,6.32,3.18,false);
+  for(let i=0;i<11;i++) tree(103+rand()*6,-54+i*9,8+rand()*3,3.5+rand()*1.1,false);
+  // Trees behind the path cast broken shade over the long viewing deck.
+  tree(-9.8,19.92,5.6,3.55,false);
+  const canopy = treeCrowns(trees,rand,finish,orb);
+  // Diffuse occlusion immediately below the trunks, benches and hedgerows.
+  const contacts = new T.Group();
+  contacts.name = 'Planting and shadows';
+  contacts.add(canopy);
+  const spots = trees.map(t => [t.x,t.z,t.r*1.62,t.r*1.62,t.clipped?1.297:1.335]);
+  for(const s of [-1,1]) for(const x of [-15.3,-3.87,7.56]) spots.push([x,s*19.22,4.9,1.6,1.296]);
+  const occlusion = new T.InstancedMesh(new T.PlaneGeometry(),
+    new T.ShaderMaterial({
+      transparent:true, depthWrite:false,
+      vertexShader:`
+        varying vec2 offset;
+        void main(){
+          offset=uv-.5;
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        varying vec2 offset;
+        void main(){
+          gl_FragColor=vec4(.023,.026,.031,.61*pow(max(1.-2.*length(offset),0.),2.));
+        }`,
+    }),spots.length);
+  occlusion.name='Contact shading';
+  const pivot=new T.Object3D();
+  pivot.rotation.x=-PI/2;
+  spots.forEach(([x,z,w,d,y],i)=>{
+    pivot.position.set(x,y,z);
+    pivot.scale.set(w,d,1);
+    pivot.updateMatrix();
+    occlusion.setMatrixAt(i,pivot.matrix);
+  });
+  contacts.add(occlusion);
+  return contacts;
 }

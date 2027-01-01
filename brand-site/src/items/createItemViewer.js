@@ -124,10 +124,13 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
 
   function frameFountain() {
     const aspect = camera.aspect;
+    const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
     const preset = [
       { target: [0,1.04,0], direction: [1,0.089,-0.24], distance: Math.max(7.05, 9.86/aspect) },
       { target: [0,0.38,0], direction: [-0.72,1.08,1], distance: Math.max(37,48/aspect) },
       { target: [-0.15,0,0.53], direction: [-0.016,1,0.034], distance: Math.max(36.7,47/aspect) },
+      { target: [1.84,.85,2.54*deck], direction: [-1,.035,.83-.4*deck], distance: 7.94 },
+      { target: [0,.81,0], direction: [-.92,.082,-.36], distance: Math.max(3.12,2.87/aspect) },
     ][state.view];
     controls.maxDistance = Math.max(70,preset.distance*1.35);
     initialTarget.set(...preset.target);
@@ -143,7 +146,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     camera.aspect = width / height;
     if (fountain) {
       frameFountain();
-      if (atHome) camera.position.copy(initialPosition);
+      if (atHome) { camera.position.copy(initialPosition); controls.target.copy(initialTarget); }
     }
     camera.updateProjectionMatrix();
   }
@@ -491,7 +494,8 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     async load(url) {
       try {
         if (createFountain) {
-          fountain = createFountain();
+          fountain = await createFountain(onProgress);
+          if (disposed) { fountain.dispose(); disposeModel(fountain.model); return; }
           model = fountain.model;
           scene.add(model);
           // Only the water moves, and it casts no shadow.
@@ -499,18 +503,19 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
           renderer.shadowMap.needsUpdate = true;
           floor.visible = false;
           sky.intensity = 1.12;
-          key.intensity = 2.26;
-          fill.intensity = 0.55;
-          key.position.set(-11,17,7);
+          sky.color.setHex(0xd0e3ff);
+          key.intensity = 2.82;
+          fill.intensity = 0.54;
+          key.position.set(8,15,20);
           key.shadow.camera.left = key.shadow.camera.bottom = -21;
           key.shadow.camera.right = key.shadow.camera.top = 21;
           key.shadow.camera.updateProjectionMatrix();
           key.shadow.mapSize.set(2048,2048);
-          key.shadow.normalBias = 0.018;
+          key.shadow.normalBias = 0.008;
           renderer.toneMappingExposure = 0.93;
           scene.environmentIntensity = 0.36;
           scene.background = new THREE.Color(0xd0e0e9);
-          scene.fog = new THREE.FogExp2(0xd0e0e9,0.007);
+          scene.fog = new THREE.FogExp2(0xb3c6d8,0.011);
           camera.near = 0.045;
           camera.far = 400;
           camera.updateProjectionMatrix();

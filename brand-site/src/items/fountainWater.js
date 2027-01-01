@@ -37,18 +37,23 @@ const pondShader = {
       float ripple = sin(41.*d-6.*t+w2*.3)*exp(-abs(d-1.6)*2.);
       float ring = sin(38.*r-5.8*t+w1*.4)*exp(-abs(r-2.)*1.7);
       vec2 slope = vec2(w2*.5+w3*.26+ring*.8, w1*.54+w3*.37+ripple+ring*.6);
-      vec4 reflected = texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.004,.013));
+      vec4 reflected = texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.006,.021));
       vec3 deep = vec3(.022,.042,.032);
       vec3 sky = vec3(.19,.25,.27);
       float facing = abs(normalize(cameraPosition - vec3(p.x,0.,-p.y)*.39).y);
       float fresnel = pow(1.-facing,3.);
-      vec3 col = mix(deep,sky,(.09+.45*fresnel)*(.9+.28*slope.y+.13*w2));
-      col = mix(col,reflected.rgb,(.025+.5*fresnel)*reflected.a);
+      vec3 col = mix(deep,sky,(.08+.27*fresnel)*(.9+.28*slope.y+.13*w2));
+      col = mix(col,reflected.rgb,(.038+.47*fresnel)*reflected.a);
       col *= .54 + .46*smoothstep(.72,2.,r);
-      float foam = exp(-8.*abs(d-1.62)) + exp(-13.*abs(r-2.02));
-      float sparkle = smoothstep(1.34,1.66,slope.y+.3*slope.x);
+      float bank = min(35.8*.88-abs(p.x),15.1*.88-abs(p.y));
+      col *= .2+.8*smoothstep(-.4,.78,bank);
+      float foam = exp(-8.*abs(d-1.62+.07*w2+.135*sin(atan(p.y,p.x)*24.))) + exp(-13.*abs(r-2.02));
+      float sparkle = smoothstep(1.25,1.72,slope.y+.3*slope.x);
+      float chop=sin(125.*p.x+85.*p.y+t*2.7+w3*1.8);
+      col*=1.+.085*chop+.06*w2;
+      sparkle+=smoothstep(1.91,2.38,chop+w3+.25*w1)*.52;
       col += vec3(.69,.8,.82) *
-             (foam*(.14+noise(floor(p*85.)+floor(time*13.))*.39)+sparkle*.12);
+             (foam*(.017+noise(floor(p*85.)+floor(time*13.))*.23)+sparkle*.26);
       gl_FragColor = vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -56,7 +61,15 @@ const pondShader = {
 };
 
 export function createWater(model, bowls, floats, rand) {
-  const pond = new Reflector(new T.ShapeGeometry(shoreline(0.05),24).scale(metres,metres,1), {
+  const underside = shoreline(1.08);
+  underside.holes.push(shoreline(.035));
+  const margin = new T.Mesh(new T.ShapeGeometry(underside,24).scale(metres,metres,1),
+    new T.MeshBasicMaterial({ color:0x182122 }));
+  margin.rotation.x=-Math.PI/2;
+  margin.position.y=-.002;
+  margin.name='Water under decking';
+  model.add(margin);
+  const pond = new Reflector(new T.ShapeGeometry(shoreline(.05),24).scale(metres,metres,1), {
     textureWidth: 768, textureHeight: 512, multisample: 0, shader: pondShader, clipBias: 0.0001,
   });
   pond.name = 'Town pond';
@@ -129,13 +142,13 @@ export function createWater(model, bowls, floats, rand) {
       const height = scale*(i%2 ? 0.46 : 0.65);
       const range = i%2 ? 1.75 : 1.53;
       const px = x+0.07*Math.sin(a), pz = z+0.07*Math.cos(a);
-      stream(px,y,pz,a,range,height,0,0.009,0.365);
-      jet(px,y,pz,a,range,height,0,205,0.03,0.09,0.88);
-      jet(px,y,pz,a,range,height,0,138,0.032,0.48,0.49);
-      jet(x+range*Math.sin(a),0.012,z+range*Math.cos(a),a,0.2,0.085,0,32,0.023,4,0.71);
+      stream(px,y,pz,a,range,height,0,0.007,0.29);
+      jet(px,y,pz,a,range,height,0,255,0.023,0.11,0.79);
+      jet(px,y,pz,a,range,height,0,315,0.035,0.63,0.37);
+      jet(x+range*Math.sin(a),0.012,z+range*Math.cos(a),a,0.2,0.085,0,80,0.024,4,0.71);
     }
     stream(x,y,z,0,0.05,scale,0,0.017,0.38);
-    for (let i=0; i<4; i++) jet(x,y,z,i*1.57,0.18,scale,0,310,0.04,0.62,0.68);
+    for (let i=0; i<4; i++) jet(x,y,z,i*1.57,0.18,scale,0,496,0.033,0.66,0.57);
   }
   for (const [x,z] of floats) crown(x,0.28,z,5.08,10);
   // Upper bouquet falls back into the tiers below.
@@ -171,7 +184,7 @@ export function createWater(model, bowls, floats, rand) {
       void main() {
         float glint = .5+.5*sin(v.x*46.-time*27.+v.y*8.);
         vec3 c = vec3(.79,.88,.95);
-        gl_FragColor = vec4(c, (.38+.5*glint)*(1.-smoothstep(.38,1.,v.x)));
+        gl_FragColor = vec4(c, (.26+.49*glint)*(1.-smoothstep(.38,1.,v.x)));
         #include <colorspace_fragment>
       }`,
   }));
@@ -195,12 +208,15 @@ export function createWater(model, bowls, floats, rand) {
         vec3 p = position+velocity*t;
         p.y -= 4.905*t*t;
         float flicker = sin(params.x*630.+t*9.);
-        p.xz += vec2(flicker, cos(params.x*115.+t*12.))*.018*smoothstep(.05,.4,u);
+        p.xz += vec2(flicker, cos(params.x*115.+t*12.))*.028*smoothstep(.05,.4,u);
+        float wind = smoothstep(0.,2.8,p.y)*smoothstep(.0,.48,u);
+        p.xz += wind * vec2(.067+.048*sin(time*1.6+p.z),.057*cos(1.8*time+p.x));
+        p.y += wind*.065*sin(time*5.-u*5.+position.x);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
         float size = params.z * pixels / max(.02,gl_Position.w);
         gl_PointSize = clamp(size,1.05,14.);
         vec3 day = mix(vec3(.46,.79,.92),vec3(1.8,2.,2.),.5+.5*flicker);
-        tint = vec4(day,params.w*min(1.,size)*(.8+.2*flicker));
+        tint = vec4(day,params.w*min(1.,size)*(.73+.26*flicker));
       }`,
     fragmentShader: `
       varying vec4 tint;

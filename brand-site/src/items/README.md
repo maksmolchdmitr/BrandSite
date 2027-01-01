@@ -42,7 +42,7 @@ Google's Draco runtime is bundled under its Apache 2.0 license in `public/items/
 
 Open `/?page=items&item=semenov-fountain`. Drag to orbit, right-drag to pan,
 scroll or pinch to zoom, or use the shared keyboard/gamepad controls. The view
-selector shows the fountain at water level, the pond and a near-vertical view.
+selector offers water level, a close-up of the bowls, the entire pond, the deck and a near-vertical view.
 Reset returns to the fountain. The exhibit is silent.
 
 The geometry in `semenovFountain.js` and `semenovPond.js` is generated locally.
@@ -55,10 +55,26 @@ fountain model. Float centres and deck positions are estimated from the photo.
 
 The tier profiles and jets follow [ground photographs](https://www.nashi-progulki.ru/ru/list/article.php?id=4112)
 and a [local report](https://www.vgoroden.ru/statyi/odin-den-v-stolice-zolotoy-hohlomy-uyutnyy-reportazh-iz-semenova-v-nizhegorodskoy-oblasti).
-Heights, ornament, plants and background facades are approximations.
-No source photos are bundled. The catalog poster is a WebP capture of the
+The deck view is based on [photo 59](https://ir.vgoroden.ru/rcofmhxv8d8wo_w42i36_w-1200/odin-den-v-stolice-zolotoy-hohlomy-uyutnyy-reportazh-iz-semenova-v-nizhegorodskoy-oblasti-fotografiya-59.jpeg) of the local report.
+Heights, ornament, plants, parked cars and background facades are approximations.
+The scene is a summer reconstruction based on multiple dates and viewpoints.
+No photographs of the site are bundled. The catalog poster is a WebP capture of the
 viewer canvas at 840 × 840.
 
 `fountainWater.js` uses a planar reflection, procedural ripples and ballistic
 particles. All water shaders share one clock so pausing freezes ripples and
 droplets while leaving the camera usable.
+
+
+### Summer materials
+
+The facade, ground and tree materials are loaded locally on opening the fountain.
+The WebP textures are conversions of [CC0 assets from Poly Haven](https://polyhaven.com/license).
+[Cloud Layers](https://polyhaven.com/a/cloud_layers) supplies the sky above the skyline.
+The material samples are [Wood Planks Grey](https://polyhaven.com/a/wood_planks_grey),
+[Bark Brown 01](https://polyhaven.com/a/bark_brown_01),
+[Grass Path 2](https://polyhaven.com/a/grass_path_2),
+[Worn Asphalt](https://polyhaven.com/a/worn_asphalt),
+[Brick Pavement](https://polyhaven.com/a/brick_pavement) and
+[Plastered Wall 05](https://polyhaven.com/a/plastered_wall_05).
+Foliage, sign lettering and modelling details are generated in the browser.
