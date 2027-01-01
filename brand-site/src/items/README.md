@@ -40,18 +40,25 @@ Google's Draco runtime is bundled under its Apache 2.0 license in `public/items/
 
 ## Semyonov Fountain
 
-Open `/?page=items&item=semenov-fountain`. Drag to orbit, scroll or pinch to
-zoom, use the shared keyboard/gamepad controls, pause the water or switch
-between daylight and an imagined night illumination. The fountain is silent.
+Open `/?page=items&item=semenov-fountain`. Drag to orbit, right-drag to pan,
+scroll or pinch to zoom, or use the shared keyboard/gamepad controls. The view
+selector shows the fountain at water level, the pond and a near-vertical view.
+Reset returns to the fountain. The exhibit is silent.
 
-The geometry in `semenovFountain.js` is generated locally when the exhibit
-opens. The three bowls, gilded pedestal and six floating jets are based on
-[photographs of the town pond](https://www.nashi-progulki.ru/ru/list/article.php?id=4112)
-and a [local photo report](https://www.vgoroden.ru/statyi/odin-den-v-stolice-zolotoy-hohlomy-uyutnyy-reportazh-iz-semenova-v-nizhegorodskoy-oblasti).
-Proportions are estimates. The promenade is condensed onto a round display stand.
-No source photos are bundled. The catalog poster is a transparent WebP capture
-of the viewer canvas at 1024 × 1024.
+The geometry in `semenovFountain.js` and `semenovPond.js` is generated locally.
+The view from above follows the [regional press service photograph](https://ih.gipernn.ru/hvoerwt97tda8_iddx9i_w-1200_wm-0.jpeg)
+[printed by GiperNN](https://www.gipernn.ru/zhurnal/razvitie-regiona/stati/gid-po-blagoustroystvu-kak-izmenilis-malye-goroda-v-nizhegorodskoy-oblasti).
+The [map outline](https://www.openstreetmap.org/way/114688916) gives an estimated
+72 × 30 m footprint. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under the Open Database License. The banks use metres, scaled to match the
+fountain model. Float centres and deck positions are estimated from the photo.
+
+The tier profiles and jets follow [ground photographs](https://www.nashi-progulki.ru/ru/list/article.php?id=4112)
+and a [local report](https://www.vgoroden.ru/statyi/odin-den-v-stolice-zolotoy-hohlomy-uyutnyy-reportazh-iz-semenova-v-nizhegorodskoy-oblasti).
+Heights, ornament, plants and background facades are approximations.
+No source photos are bundled. The catalog poster is a WebP capture of the
+viewer canvas at 840 × 840.
 
 `fountainWater.js` uses a planar reflection, procedural ripples and ballistic
-particles. All water shaders share one clock so pausing also freezes reflections
-and droplets while leaving the camera usable.
+particles. All water shaders share one clock so pausing freezes ripples and
+droplets while leaving the camera usable.

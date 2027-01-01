@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { metres } from './semenovPond.js';
 import { createFountain } from './semenovFountain.js';
 
 test('the fountain animates the pond, all tiers and spray on one clock', async () => {
@@ -11,19 +12,22 @@ test('the fountain animates the pond, all tiers and spray on one clock', async (
   const pools = model.children.filter(child => child.name === 'Basin water');
   assert.equal(pools.length, 3);
   assert.ok(spray.isPoints);
-  const { time, night } = pond.material.uniforms;
+  const { time, sources } = pond.material.uniforms;
   for (const mesh of [spray, ...pools, model.getObjectByName('Jets')]) {
     assert.equal(mesh.material.uniforms.time, time);
-    assert.equal(mesh.material.uniforms.night, night);
   }
   fountain.animate(0.25);
   fountain.animate(0);
   assert.equal(time.value, 0.25);
-  for (const enabled of [false, true, false]) {
-    fountain.setNight(enabled);
-    assert.equal(night.value, Number(enabled));
-    assert.equal(model.getObjectByName('Lamp halos').visible, enabled);
-  }
+  pond.geometry.computeBoundingBox();
+  const bounds = pond.geometry.boundingBox;
+  const length = (bounds.max.x-bounds.min.x)/metres;
+  const width = (bounds.max.y-bounds.min.y)/metres;
+  assert.ok(Math.abs(length-71.6) < 0.2 && Math.abs(width-30.2) < 0.2);
+  assert.equal(sources.value.length, 6);
+  assert.ok(sources.value.every(p => p.length()/metres > 5 && p.length()/metres < 8));
+  assert.ok(model.getObjectByName('Weathered decking').isMesh);
+  assert.ok(model.getObjectByName('Foliage').isInstancedMesh);
   const attrs = spray.geometry.attributes;
   for (let i = 0; i < attrs.position.count; i++) {
     const t = attrs.params.getY(i);

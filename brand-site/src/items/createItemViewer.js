@@ -25,7 +25,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
   let frame;
   let lastFrame = performance.now();
   let lastHover = 0;
-  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, night: false, soundEnabled: !createFountain, audioReady: false, volumes: readGardenVolumes(), dragging: false, ready: false };
+  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: !createFountain, audioReady: false, volumes: readGardenVolumes(), dragging: false, ready: false };
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -123,11 +123,15 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
   });
 
   function frameFountain() {
-    // Include the spray above the bowls and the near edge of the base.
-    const distance = Math.max(6.98, 7.38 / camera.aspect);
-    controls.maxDistance = Math.max(13, distance * 1.6);
-    initialTarget.set(0, 0.69, 0);
-    initialPosition.set(0.073, 0.34, 1).normalize().multiplyScalar(distance).add(initialTarget);
+    const aspect = camera.aspect;
+    const preset = [
+      { target: [0,1.04,0], direction: [1,0.089,-0.24], distance: Math.max(7.05, 9.86/aspect) },
+      { target: [0,0.38,0], direction: [-0.72,1.08,1], distance: Math.max(37,48/aspect) },
+      { target: [-0.15,0,0.53], direction: [-0.016,1,0.034], distance: Math.max(36.7,47/aspect) },
+    ][state.view];
+    controls.maxDistance = Math.max(70,preset.distance*1.35);
+    initialTarget.set(...preset.target);
+    initialPosition.set(...preset.direction).normalize().multiplyScalar(preset.distance).add(initialTarget);
   }
 
   function resize() {
@@ -342,12 +346,12 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     // Translate the viewpoint and its orbit centre together.
     cameraForward.copy(cameraOffset).normalize().negate();
     cameraRight.crossVectors(cameraForward, verticalAxis).normalize();
-    const travel = delta * 2.4;
+    const travel = delta * (fountain ? 4.8 : 2.4);
     targetOffset.copy(controls.target).sub(initialTarget)
       .addScaledVector(cameraForward, clampAxis(forward) * travel)
       .addScaledVector(cameraRight, clampAxis(strafe) * travel)
       .addScaledVector(verticalAxis, rise * travel)
-      .clampLength(0, 8);
+      .clampLength(0, fountain ? 20 : 8);
     controls.target.copy(initialTarget).add(targetOffset);
     camera.position.copy(controls.target).add(cameraOffset);
   }
@@ -400,6 +404,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
         materials.add(material);
         for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
       }
+      if (object.isInstancedMesh) object.dispose();
       object.skeleton?.dispose();
     });
     for (const texture of textures) { texture.dispose(); texture.image?.close?.(); }
@@ -469,16 +474,16 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     initialPosition.copy(center).add(new THREE.Vector3(0.10, 0.15, 1).normalize().multiplyScalar(distance));
   }
 
-  function setNight(night) {
+  function setView(view) {
     if (!fountain) return;
-    state.night = night;
-    fountain.setNight(night);
-    sky.intensity = night ? 0.23 : 0.94;
-    key.intensity = night ? 0.52 : 2.45;
-    fill.intensity = night ? 1.1 : 0.8;
-    fill.color.setHex(night ? 0x609cff : 0xe8f4ff);
-    scene.environmentIntensity = night ? 0.14 : 0.42;
-    renderer.toneMappingExposure = night ? 0.91 : 0.84;
+    state.view = view;
+    frameFountain();
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    camera.position.copy(initialPosition);
+    controls.target.copy(initialTarget);
+    controls.update();
     emit();
   }
 
@@ -493,9 +498,24 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
           renderer.shadowMap.autoUpdate = false;
           renderer.shadowMap.needsUpdate = true;
           floor.visible = false;
-          key.position.set(-4, 5, 2);
-          key.shadow.normalBias = 0.006;
-          setNight(false);
+          sky.intensity = 1.12;
+          key.intensity = 2.26;
+          fill.intensity = 0.55;
+          key.position.set(-11,17,7);
+          key.shadow.camera.left = key.shadow.camera.bottom = -21;
+          key.shadow.camera.right = key.shadow.camera.top = 21;
+          key.shadow.camera.updateProjectionMatrix();
+          key.shadow.mapSize.set(2048,2048);
+          key.shadow.normalBias = 0.018;
+          renderer.toneMappingExposure = 0.93;
+          scene.environmentIntensity = 0.36;
+          scene.background = new THREE.Color(0xd0e0e9);
+          scene.fog = new THREE.FogExp2(0xd0e0e9,0.007);
+          camera.near = 0.045;
+          camera.far = 400;
+          camera.updateProjectionMatrix();
+          controls.enablePan = true;
+          controls.maxTargetRadius = 19;
           controls.maxPolarAngle = Math.PI * 0.495;
           frameFountain();
         } else {
@@ -513,7 +533,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
         if (!disposed && error.name !== 'AbortError') onError();
       }
     },
-    setNight,
+    setView,
     setPlaying(value) {
       state.playing = value;
       if (mixer) mixer.timeScale = effectiveSpeed();
@@ -535,6 +555,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     },
     resetView() {
       endDrag();
+      if (fountain) return setView(0);
       camera.position.copy(initialPosition);
       controls.target.copy(initialTarget);
       controls.update();

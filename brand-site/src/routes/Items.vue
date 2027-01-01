@@ -12,14 +12,14 @@
       <ul v-if="!item" class="catalog" :aria-label="$t('items.chooseItem')">
         <li v-for="entry in items" :key="entry.slug">
           <RouterLink class="itemCard" :to="{ query: { page: 'items', item: entry.slug } }">
-            <img :src="assetUrl(entry, 'poster.webp')" alt="" width="300" height="300" />
+            <img :class="{ squarePoster: entry.slug === 'semenov-fountain' }" :src="assetUrl(entry, 'poster.webp')" alt="" width="300" height="300" />
             <strong>{{ $t(entry.name) }}</strong>
           </RouterLink>
         </li>
       </ul>
 
       <div v-else ref="exhibit" class="exhibit" :class="{ expanded }">
-        <div class="stage" :class="{ night: isFountain && viewerState.night, turning: viewerState.dragging }" :aria-busy="loading">
+        <div class="stage" :class="{ pond: isFountain, turning: viewerState.dragging }" :aria-busy="loading">
           <div ref="viewport" class="viewport" :class="{ concealed: !viewerState.ready || failed }" />
           <div v-if="loading && !failed" class="stageOverlay" role="status">
             <img :src="assetUrl(item, 'poster.webp')" alt="" width="480" height="480" />
@@ -29,6 +29,7 @@
             <p>{{ $t('items.loadError') }}</p>
             <button class="primaryButton" type="button" @click="loadViewer">{{ $t('items.retry') }}</button>
           </div>
+          <a v-if="isFountain && canControl" class="mapCredit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
           <div v-if="canControl" class="stageTopline">
             <span class="liveBadge"><span />{{ $t(isRunning ? (isFountain ? 'items.fountainLive' : 'items.live') : 'items.paused') }}</span>
             <div ref="viewButtons" class="viewButtons">
@@ -77,13 +78,11 @@
                 <svg v-if="isRunning" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z" /></svg>
               </button>
-              <button v-if="isFountain" class="soundButton" type="button" @click="viewer?.setNight(!viewerState.night)">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path v-if="!viewerState.night" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />
-                  <g v-else><circle cx="12" cy="12" r="4" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" /></g>
-                </svg>
-                {{ $t(viewerState.night ? 'items.day' : 'items.night') }}
-              </button>
+              <select v-if="isFountain" class="soundButton" :value="viewerState.view" :aria-label="$t('items.view')" @change="viewer?.setView(Number($event.target.value))">
+                <option value="0">{{ $t('items.closeView') }}</option>
+                <option value="1">{{ $t('items.pondView') }}</option>
+                <option value="2">{{ $t('items.topView') }}</option>
+              </select>
               <button v-else class="soundButton" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
                 :aria-expanded="volumeOpen"
                 :title="$t('items.volumeHint')"
@@ -311,10 +310,12 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 .itemCard { text-decoration: none; box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: 100%; border: 2px solid transparent; border-radius: 28px; padding: 20px; background: #fff; color: #252e22; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, transform .2s; }
 .itemCard:hover { transform: translateY(-3px); }
 .itemCard img { width: 100%; height: 235px; object-fit: contain; margin: 4px 0 16px; }
+.itemCard img.squarePoster { object-fit: cover; border-radius: 16px; }
+.mapCredit { position: absolute; bottom: 8px; left: 12px; padding: 3px 6px; background: #15241dba; color: white; text-decoration: none; font-size: 11px; border-radius: 5px; }
 .itemCard strong { margin-top: 7px; font-size: 28px; }
 .exhibit { position: relative; min-width: 0; overflow: hidden; border-radius: 32px; }
 .stage { position: relative; isolation: isolate; height: clamp(450px, 63vh, 680px); background: radial-gradient(ellipse at 50% 42%, #3a514c 0%, #263b38 54%, #142326 100%); }
-.stage.night { background: radial-gradient(ellipse at 50% 45%, #223d54, #07142a 78%); }
+.stage.pond .liveBadge { background: #15241dba; padding: 8px 12px; border-radius: 20px; }
 .stage.turning { box-shadow: inset 0 0 0 3px #a7bd8e; }
 .viewport { position: absolute; inset: 0; }
 .viewport.concealed { visibility: hidden; }
