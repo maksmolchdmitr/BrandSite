@@ -19,18 +19,18 @@
       </ul>
 
       <div v-else ref="exhibit" class="exhibit" :class="{ expanded }">
-        <div class="stage" :class="{ turning: viewerState.dragging }" :aria-busy="loading">
+        <div class="stage" :class="{ night: isFountain && viewerState.night, turning: viewerState.dragging }" :aria-busy="loading">
           <div ref="viewport" class="viewport" :class="{ concealed: !viewerState.ready || failed }" />
           <div v-if="loading && !failed" class="stageOverlay" role="status">
             <img :src="assetUrl(item, 'poster.webp')" alt="" width="480" height="480" />
-            <span class="loadingPill"><span class="loadingDot" />{{ $t('items.loading') }} {{ progress }}%</span>
+            <span class="loadingPill"><span class="loadingDot" />{{ $t(isFountain ? 'items.fountainLoading' : 'items.loading') }} {{ progress }}%</span>
           </div>
           <div v-if="failed" class="errorOverlay" role="alert">
             <p>{{ $t('items.loadError') }}</p>
             <button class="primaryButton" type="button" @click="loadViewer">{{ $t('items.retry') }}</button>
           </div>
           <div v-if="canControl" class="stageTopline">
-            <span class="liveBadge"><span />{{ $t(viewerState.playing && viewerState.speed > 0 ? 'items.live' : 'items.paused') }}</span>
+            <span class="liveBadge"><span />{{ $t(isRunning ? (isFountain ? 'items.fountainLive' : 'items.live') : 'items.paused') }}</span>
             <div ref="viewButtons" class="viewButtons">
               <button
                 class="iconButton helpButton"
@@ -49,7 +49,7 @@
                 <strong>{{ $t('items.cameraHelp') }}</strong>
                 <p>{{ $t('items.cameraKeyboard') }}</p>
                 <p>{{ $t('items.cameraGamepad') }}</p>
-                <p>{{ $t('items.petRabbit') }}</p>
+                <p>{{ $t(isFountain ? 'items.fountainHelp' : 'items.petRabbit') }}</p>
               </div>
               <button class="iconButton" type="button" :title="$t('items.resetView')" :aria-label="$t('items.resetView')" @click="viewer?.resetView()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.8 9M3 4v6h6" /></svg>
@@ -77,7 +77,14 @@
                 <svg v-if="isRunning" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z" /></svg>
               </button>
-              <button class="soundButton" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
+              <button v-if="isFountain" class="soundButton" type="button" @click="viewer?.setNight(!viewerState.night)">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path v-if="!viewerState.night" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />
+                  <g v-else><circle cx="12" cy="12" r="4" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" /></g>
+                </svg>
+                {{ $t(viewerState.night ? 'items.day' : 'items.night') }}
+              </button>
+              <button v-else class="soundButton" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
                 :aria-expanded="volumeOpen"
                 :title="$t('items.volumeHint')"
                 @pointerdown="startSoundHold"
@@ -104,7 +111,10 @@ import { defineComponent, markRaw } from 'vue';
 import HeadBar from '@/components/HeadBar.vue';
 import { GARDEN_VOLUME_CHANNELS } from '@/items/gardenAudio.js';
 
-const items = [{ slug: 'quiet-garden', name: 'items.gardenName' }];
+const items = [
+  { slug: 'quiet-garden', name: 'items.gardenName' },
+  { slug: 'semenov-fountain', name: 'items.fountainName' },
+];
 const catalogLink = { query: { page: 'items' } };
 
 export default defineComponent({
@@ -133,6 +143,7 @@ export default defineComponent({
   },
   computed: {
     item() { return items.find((entry) => entry.slug === this.$route.query.item); },
+    isFountain() { return this.item?.slug === 'semenov-fountain'; },
     headItems() {
       return [
         { text: this.$t('common.nav.main'), ref: '/?page=main', isMainSwitch: false },
@@ -231,10 +242,12 @@ export default defineComponent({
       this.viewerState.ready = false;
       try {
         const { createItemViewer } = await import('@/items/createItemViewer.js');
+        const createFountain = this.isFountain ? (await import('@/items/semenovFountain.js')).createFountain : undefined;
         await this.$nextTick();
         if (this.destroyed || attempt !== this.loadAttempt) return;
         this.viewer = markRaw(createItemViewer(this.$refs.viewport, {
-          label: this.$t('items.viewerLabel'),
+          createFountain,
+          label: this.$t(this.isFountain ? 'items.fountainLabel' : 'items.viewerLabel'),
           onState: (state) => {
             if (this.destroyed || attempt !== this.loadAttempt) return;
             this.viewerState = state;
@@ -244,7 +257,7 @@ export default defineComponent({
           onError: () => { if (!this.destroyed && attempt === this.loadAttempt) { this.failed = true; this.loading = false; } },
           onAudioError: () => { if (!this.destroyed && attempt === this.loadAttempt) this.audioFailed = true; },
         }));
-        await this.viewer.load(this.assetUrl(item, `${item.slug}.glb`));
+        await this.viewer.load(createFountain ? undefined : this.assetUrl(item, `${item.slug}.glb`));
       } catch (_) {
         if (!this.destroyed && attempt === this.loadAttempt) { this.failed = true; this.loading = false; }
       }
@@ -295,12 +308,13 @@ export default defineComponent({
 .pageIntro { margin: 28px 0 30px; }
 h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight: 700; }
 .catalog { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 260px)); gap: 16px; }
-.itemCard { text-decoration: none; box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 2px solid transparent; border-radius: 28px; padding: 20px; background: #fff; color: #252e22; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, transform .2s; }
+.itemCard { text-decoration: none; box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: 100%; border: 2px solid transparent; border-radius: 28px; padding: 20px; background: #fff; color: #252e22; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, transform .2s; }
 .itemCard:hover { transform: translateY(-3px); }
 .itemCard img { width: 100%; height: 235px; object-fit: contain; margin: 4px 0 16px; }
 .itemCard strong { margin-top: 7px; font-size: 28px; }
 .exhibit { position: relative; min-width: 0; overflow: hidden; border-radius: 32px; }
 .stage { position: relative; isolation: isolate; height: clamp(450px, 63vh, 680px); background: radial-gradient(ellipse at 50% 42%, #3a514c 0%, #263b38 54%, #142326 100%); }
+.stage.night { background: radial-gradient(ellipse at 50% 45%, #223d54, #07142a 78%); }
 .stage.turning { box-shadow: inset 0 0 0 3px #a7bd8e; }
 .viewport { position: absolute; inset: 0; }
 .viewport.concealed { visibility: hidden; }

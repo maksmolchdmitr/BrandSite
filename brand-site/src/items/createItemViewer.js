@@ -9,9 +9,10 @@ import { addGardenPaths } from './gardenPaths.js';
 import { createGardenRabbit } from './gardenRabbit.js';
 import { normalizeClipOrigin } from './modelTime.js';
 
-export function createItemViewer(host, { label, onState, onProgress, onError, onAudioError }) {
+export function createItemViewer(host, { createFountain, label, onState, onProgress, onError, onAudioError }) {
   let disposed = false;
   let model;
+  let fountain;
   let mixer;
   let rabbit;
   let dial;
@@ -24,7 +25,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   let frame;
   let lastFrame = performance.now();
   let lastHover = 0;
-  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, soundEnabled: true, audioReady: false, volumes: readGardenVolumes(), dragging: false, ready: false };
+  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, night: false, soundEnabled: !createFountain, audioReady: false, volumes: readGardenVolumes(), dragging: false, ready: false };
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -50,7 +51,8 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   scene.environmentIntensity = 0.65;
   room.dispose();
   pmrem.dispose();
-  scene.add(new THREE.HemisphereLight(0xf3f7ed, 0x6c705b, 1.8));
+  const sky = new THREE.HemisphereLight(0xf3f7ed, 0x6c705b, 1.8);
+  scene.add(sky);
   const key = new THREE.DirectionalLight(0xffe1b3, 3.2);
   key.position.set(-3, 6, 4);
   key.castShadow = true;
@@ -120,12 +122,25 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
     },
   });
 
+  function frameFountain() {
+    // Include the spray above the bowls and the near edge of the base.
+    const distance = Math.max(6.98, 7.38 / camera.aspect);
+    controls.maxDistance = Math.max(13, distance * 1.6);
+    initialTarget.set(0, 0.69, 0);
+    initialPosition.set(0.073, 0.34, 1).normalize().multiplyScalar(distance).add(initialTarget);
+  }
+
   function resize() {
     if (disposed) return;
     const { width, height } = host.getBoundingClientRect();
     if (!width || !height) return;
     renderer.setSize(width, height, false);
+    const atHome = fountain && camera.position.distanceTo(initialPosition) < 0.001;
     camera.aspect = width / height;
+    if (fountain) {
+      frameFountain();
+      if (atHome) camera.position.copy(initialPosition);
+    }
     camera.updateProjectionMatrix();
   }
 
@@ -143,7 +158,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   }
 
   function pick(event) {
-    if (!state.ready) return;
+    if (!state.ready || createFountain) return;
     const rect = canvas.getBoundingClientRect();
     pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
     scene.updateMatrixWorld(true);
@@ -349,6 +364,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
     const delta = Math.min((now - lastFrame) / 1000, 0.1);
     lastFrame = now;
     mixer?.update(delta);
+    fountain?.animate(delta * effectiveSpeed());
     if (rabbit) rabbit.animate(delta, effectiveSpeed());
     // The scene clip may contain static transforms. Apply the user-controlled pose last.
     if (dial && dialRest) dial.quaternion.copy(dialRest).multiply(quaternion.setFromAxisAngle(dialAxis, dialAngle));
@@ -391,68 +407,101 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
     for (const geometry of geometries) geometry.dispose();
   }
 
+  async function loadGarden(url) {
+    const response = await fetch(url, { signal: abort.signal });
+    if (!response.ok) throw new Error(`Model ${response.status}`);
+    const total = Number(response.headers.get('content-length'));
+    let buffer;
+    if (response.body && total > 0) {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let loaded = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value); loaded += value.byteLength;
+        if (!disposed) onProgress(Math.min(95, Math.round(loaded / total * 95)));
+      }
+      const bytes = new Uint8Array(loaded);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      buffer = bytes.buffer;
+    } else buffer = await response.arrayBuffer();
+    const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
+    if (disposed) { disposeModel(gltf.scene); return; }
+    model = gltf.scene;
+    scene.add(model);
+    dial = model.getObjectByName('WeatherDial');
+    const axis = model.getObjectByName('WeatherDialAxis');
+    if (!dial || !axis) throw new Error('Dial missing from model');
+    dialRest = dial.quaternion.clone();
+    dialAxis = axis.position.clone().normalize();
+    model.traverse((object) => {
+      if (!object.isMesh) return;
+      const shell = object.userData.glassShell || object.material?.name === 'Web capsule glass';
+      object.castShadow = !shell;
+      object.receiveShadow = !shell;
+      if (shell) {
+        object.material.depthWrite = false;
+        object.material.side = THREE.FrontSide;
+        object.renderOrder = 2;
+      } else pickables.push(object);
+    });
+    addGardenPaths(model);
+    rabbit = createGardenRabbit(() => audio.land());
+    model.add(rabbit.rabbit);
+    rabbit.rabbit.traverse(object => { if (object.isMesh) pickables.push(object); });
+    mixer = new THREE.AnimationMixer(model);
+    // Scene exports can use absolute frame times. Normalise the common origin once.
+    for (const clip of gltf.animations) {
+      normalizeClipOrigin(clip);
+      mixer.clipAction(clip).play();
+    }
+    mixer.timeScale = effectiveSpeed();
+    mixer.update(0);
+    scene.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+    floor.position.y = bounds.min.y - 0.004;
+    initialTarget.copy(center);
+    const distance = Math.max(size.y, size.x / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(35 / 2))) * 1.16;
+    initialPosition.copy(center).add(new THREE.Vector3(0.10, 0.15, 1).normalize().multiplyScalar(distance));
+  }
+
+  function setNight(night) {
+    if (!fountain) return;
+    state.night = night;
+    fountain.setNight(night);
+    sky.intensity = night ? 0.23 : 0.94;
+    key.intensity = night ? 0.52 : 2.45;
+    fill.intensity = night ? 1.1 : 0.8;
+    fill.color.setHex(night ? 0x609cff : 0xe8f4ff);
+    scene.environmentIntensity = night ? 0.14 : 0.42;
+    renderer.toneMappingExposure = night ? 0.91 : 0.84;
+    emit();
+  }
+
   return {
     async load(url) {
       try {
-        const response = await fetch(url, { signal: abort.signal });
-        if (!response.ok) throw new Error(`Model ${response.status}`);
-        const total = Number(response.headers.get('content-length'));
-        let buffer;
-        if (response.body && total > 0) {
-          const reader = response.body.getReader();
-          const chunks = [];
-          let loaded = 0;
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            chunks.push(value); loaded += value.byteLength;
-            if (!disposed) onProgress(Math.min(95, Math.round(loaded / total * 95)));
-          }
-          const bytes = new Uint8Array(loaded);
-          let offset = 0;
-          for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-          buffer = bytes.buffer;
-        } else buffer = await response.arrayBuffer();
-        const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
-        if (disposed) { disposeModel(gltf.scene); return; }
-        model = gltf.scene;
-        scene.add(model);
-        dial = model.getObjectByName('WeatherDial');
-        const axis = model.getObjectByName('WeatherDialAxis');
-        if (!dial || !axis) throw new Error('Dial missing from model');
-        dialRest = dial.quaternion.clone();
-        dialAxis = axis.position.clone().normalize();
-        model.traverse((object) => {
-          if (!object.isMesh) return;
-          const shell = object.userData.glassShell || object.material?.name === 'Web capsule glass';
-          object.castShadow = !shell;
-          object.receiveShadow = !shell;
-          if (shell) {
-            object.material.depthWrite = false;
-            object.material.side = THREE.FrontSide;
-            object.renderOrder = 2;
-          } else pickables.push(object);
-        });
-        addGardenPaths(model);
-        rabbit = createGardenRabbit(() => audio.land());
-        model.add(rabbit.rabbit);
-        rabbit.rabbit.traverse(object => { if (object.isMesh) pickables.push(object); });
-        mixer = new THREE.AnimationMixer(model);
-        // Scene exports can use absolute frame times. Normalise the common origin once.
-        for (const clip of gltf.animations) {
-          normalizeClipOrigin(clip);
-          mixer.clipAction(clip).play();
+        if (createFountain) {
+          fountain = createFountain();
+          model = fountain.model;
+          scene.add(model);
+          // Only the water moves, and it casts no shadow.
+          renderer.shadowMap.autoUpdate = false;
+          renderer.shadowMap.needsUpdate = true;
+          floor.visible = false;
+          key.position.set(-4, 5, 2);
+          key.shadow.normalBias = 0.006;
+          setNight(false);
+          controls.maxPolarAngle = Math.PI * 0.495;
+          frameFountain();
+        } else {
+          await loadGarden(url);
+          if (disposed) return;
         }
-        mixer.timeScale = effectiveSpeed();
-        mixer.update(0);
-        scene.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(model);
-        const size = bounds.getSize(new THREE.Vector3());
-        const center = bounds.getCenter(new THREE.Vector3());
-        floor.position.y = bounds.min.y - 0.004;
-        initialTarget.copy(center);
-        const distance = Math.max(size.y, size.x / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(35 / 2))) * 1.16;
-        initialPosition.copy(center).add(new THREE.Vector3(0.10, 0.15, 1).normalize().multiplyScalar(distance));
         camera.position.copy(initialPosition);
         controls.target.copy(initialTarget);
         controls.update();
@@ -464,6 +513,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
         if (!disposed && error.name !== 'AbortError') onError();
       }
     },
+    setNight,
     setPlaying(value) {
       state.playing = value;
       if (mixer) mixer.timeScale = effectiveSpeed();
@@ -513,6 +563,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
       canvas.removeEventListener('blur', clearMovementKeys);
       window.removeEventListener('blur', clearMovementKeys);
       controls.dispose();
+      fountain?.dispose();
       audio.dispose();
       draco.dispose();
       if (mixer) { mixer.stopAllAction(); mixer.uncacheRoot(model); }

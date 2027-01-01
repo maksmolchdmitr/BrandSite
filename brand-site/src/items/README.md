@@ -1,7 +1,7 @@
 # Interactive item collection
 
 Open `/?page=items` for the catalog or `/?page=items&item=quiet-garden` for the model. The catalog and viewer are lazy-loaded;
-Three.js and the 4.6 MB model load only when the visitor selects the garden.
+Three.js loads when an exhibit opens. Only the garden downloads the 4.6 MB GLB.
 All models, textures, audio and Draco decoders are served locally.
 
 Drag the garden to orbit, scroll/pinch to zoom, or reset the view. Grabbing the
@@ -37,3 +37,21 @@ Copy the generated GLB and model-info.json to `public/items/quiet-garden/`.
 GLB axis conversion must be read from the marker rather than hard-coded.
 The poster and three quiet audio loops are separate assets from the same scene.
 Google's Draco runtime is bundled under its Apache 2.0 license in `public/items/draco/`.
+
+## Semyonov Fountain
+
+Open `/?page=items&item=semenov-fountain`. Drag to orbit, scroll or pinch to
+zoom, use the shared keyboard/gamepad controls, pause the water or switch
+between daylight and an imagined night illumination. The fountain is silent.
+
+The geometry in `semenovFountain.js` is generated locally when the exhibit
+opens. The three bowls, gilded pedestal and six floating jets are based on
+[photographs of the town pond](https://www.nashi-progulki.ru/ru/list/article.php?id=4112)
+and a [local photo report](https://www.vgoroden.ru/statyi/odin-den-v-stolice-zolotoy-hohlomy-uyutnyy-reportazh-iz-semenova-v-nizhegorodskoy-oblasti).
+Proportions are estimates. The promenade is condensed onto a round display stand.
+No source photos are bundled. The catalog poster is a transparent WebP capture
+of the viewer canvas at 1024 × 1024.
+
+`fountainWater.js` uses a planar reflection, procedural ripples and ballistic
+particles. All water shaders share one clock so pausing also freezes reflections
+and droplets while leaving the camera usable.
