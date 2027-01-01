@@ -25,8 +25,8 @@ export function createFountain(maps = {}) {
   function finish(name, color, metalness = 0, roughness = 0.7) {
     return new T.MeshStandardMaterial({ name, color, metalness, roughness });
   }
-  const gold = finish('Gilt bronze', 0xbb8841, 0.51, 0.51);
-  const highlight = finish('Bright edges', 0xd3ab67, 0.47, 0.39);
+  const gold = finish('Gilt bronze', 0xd3a458, 0.42, 0.45);
+  const highlight = finish('Bright edges', 0xe0b75b, 0.43, 0.37);
   const shadow = finish('Antique gold', 0x805122, 0.67, 0.37);
   const stone = finish('Granite', 0x968276);
   const iron = finish('Iron', 0x293232, 0.63, 0.42);
@@ -40,7 +40,7 @@ export function createFountain(maps = {}) {
     pose.rotation.set(tilt, yaw, 0, 'YXZ');
     pose.updateMatrix();
     geometry.applyMatrix4(pose.matrix);
-    if (material.name !== 'Entrance lettering') geometry.deleteAttribute('uv');
+    if (!material.map) geometry.deleteAttribute('uv');
     if (!geometry.index) geometry.setIndex(Array.from({ length: geometry.attributes.position.count }, (_, i) => i));
     if (!batches.has(material)) batches.set(material, []);
     batches.get(material).push(geometry);
@@ -118,8 +118,8 @@ export function createFountain(maps = {}) {
       disk(iron,x+.26*sin(b),.063,z+.26*cos(b),.032,.05,8);
     },Math.PI/8);
     circle(8, b => {
-      orb(yellow,x+0.464*sin(b),0.076,z+0.464*cos(b),0.178,0.048,0.292,b);
-      orb(shadow,x+0.643*sin(b),0.122,z+0.643*cos(b),0.022);
+      orb(yellow,x+0.464*sin(b),0.048,z+0.464*cos(b),0.178,0.037,0.292,b);
+      orb(shadow,x+0.643*sin(b),0.082,z+0.643*cos(b),0.022);
     });
     lathe(iron,[[0.122,0.07],[0.085,0.21],[0.097,0.25],[0.09,0.28],[0,0.28]],24,x,z);
     disk(gold,x,0.22,z,0.099,0.038,24);
@@ -161,12 +161,7 @@ export function createFountain(maps = {}) {
         float h=clamp(n.y,0.,1.);
         vec2 st=vec2(atan(n.z,n.x)*.15915494+.55, .559+asin(h)*.272);
         vec3 color=available ? textureLod(panorama,st,0.5).rgb : vec3(.6,.79,.92);
-        float bearing=atan(n.z,n.x);
-        float silhouettes=.036+.012*sin(56.*bearing)+.011*cos(93.*bearing)+.005*sin(215.*bearing);
-        float grain=fract(sin(dot(floor(n.xy*1420.),vec2(13.13,71.7)))*3216.);
-        vec3 horizon=mix(vec3(.09,.14,.12)*(.76+grain*.36),vec3(.69,.78,.85),
-                         smoothstep(silhouettes-.003,silhouettes+.002,h+grain*.006));
-        gl_FragColor=vec4(mix(horizon,color,smoothstep(.04,.119,h)),1.);
+        gl_FragColor=vec4(mix(vec3(.59,.71,.78),color,smoothstep(.0,.119,h)),1.);
         #include <colorspace_fragment>
       }`,
   }));

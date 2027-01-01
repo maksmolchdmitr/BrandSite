@@ -1,211 +1,204 @@
 import * as T from 'three';
 
-// Fronts face the pond. u is measured across a facade, d out towards
-// the viewer, relative to the front wall at pavement level.
-export function buildPerimeter({add,box,orb,disk,line,finish,rand,pale,stone,iron}) {
-  const {sin,cos,PI}=Math;
-  const cream = finish('Plasterwork',0xfff4dd);
-  const mustard = finish('Ochre stucco',0xffdb8b);
-  const culture = finish('Cultural centre',0xffe6a1);
-  const lime = finish('Lime render',0xfff7e5);
-  const slate = finish('Roofing',0x8192a3,.36,.53);
-  const brick = finish('Brickwork',0xae6a53);
-  const panes = [0x29343e,0x405367,0x53646d,0x2c3638,0x526576].map(c=>finish('Window glass',c,.28,.21));
-  const lead = finish('Zinc',0x656c71,.56,.45);
-  const plinth = finish('Block masonry',0x585558);
-  const terracotta = finish('Shop fascia',0x8e3424);
-  const gold = finish('Clock trim',0xf3bd31,.4,.35);
-  const black = finish('Recess',0x181818);
-  const roofShape = new T.BufferGeometry();
-  // Hipped roof with a longitudinal ridge.
-  roofShape.setAttribute('position',new T.Float32BufferAttribute([
-    -1,0,1, 1,0,1, .61,1,0, -1,0,1,.61,1,0,-.61,1,0,
-    1,0,-1,-1,0,-1,-.61,1,0,1,0,-1,-.61,1,0,.61,1,0,
-    -1,0,-1,-1,0,1,-.61,1,0,1,0,1,1,0,-1,.61,1,0,
-  ],3));
-  roofShape.computeVertexNormals();
-  function block(mat,x,z,yaw,width,depth,h,bays,floors,style='plain') {
-    const pt=(u,y,d)=>[x+u*cos(yaw)+d*sin(yaw),y+1.1,z-u*sin(yaw)+d*cos(yaw)];
-    function part(m,u,y,d,w,hh,t) { box(m,...pt(u,y,d),w,hh,t,yaw); }
-    const arch = style==='merchant';
-    const municipal = mat===culture;
-    const blank = style==='blind' || style==='entrance';
-    part(mat,0,h/2,-depth/2,width,h,depth);
-    part(plinth,0,.384,-depth/2,width+.08,.79,depth+.08);
-    for(let i=0;i<4;i++) part(lead,0,.21*i,.06,width,.014,.025);
-    part(lead,0,.835,.09,width+.13,.066,.14);
-    for (const [height,overhang,thickness] of [[.28,.19,.16],[.52,.1,.092],[.17,.23,.09]]) {
-      part(cream,0,h-height,-depth/2,width+overhang*2,thickness,depth+overhang*2);
-    }
-    const pitch = Math.min(2.46,depth*.14);
-    part(lead,0,h-.03,-depth/2,width+.63,.132,depth+.65);
-    if(!blank) {
-      add(slate,roofShape.clone().scale(width*.5+.28,pitch,depth*.5+.31),...pt(0,h,-depth/2),yaw);
-      part(lead,0,h+pitch,-depth/2,width*.62,.108,.18);
-      const n = Math.round(width/.68);
-      for(let i=0;i<=n;i++) {
-        const u=(i/n-.5)*width;
-        const t=Math.min(1,(width/2-Math.abs(u))/(width*.19));
-        line(slate,[pt(u,h+.025,.28),pt(u,h+.025+pitch*t,.28-(depth/2+.28)*t-.001)],.018,1);
-      }
-      for(const s of [-1,1]) {
-        const a=s*width*.275;
-        part(mat,a,h+pitch-.19,-depth*.41,.6,1.31,.53);
-        part(lead,a,h+pitch+.49,-depth*.41,.76,.11,.68);
-        if(municipal) {
-          part(black,a,h+.7,-depth*.18,1.02,.58,.68);
-          for(const k of [-1,1]) {
-            const panel=new T.BoxGeometry(.8,.082,1.5).rotateZ(-k*.67);
-            add(slate,panel,...pt(a+k*.31,h+.97,-depth*.19),yaw);
-          }
-        }
-      }
-    }
-    for(const k of [-1,1]) {
-      const u=k*(width*.5-.32);
-      part(arch?cream:mat,u,h/2,.055,.58,h,.14);
-      line(lead,[pt(u,h,.31),pt(u,h-.54,.31),pt(u,h-.94,.18),pt(u,.45,.18),pt(u,.25,.32)],.052,8);
-      for(let j=1;j<h;j+=1.75) part(iron,u,j,.18,.13,.034,.136);
-    }
-    if(style==='entrance') {
-      part(cream,0,4.35,1.55,width+.84,.32,3.8);
-      for(const k of [-1,1]) {
-        part(iron,k*4.4,2.1,3,.123,4.2,.123);
-        part(panes[0],k*2.18,2.11,.1,3.6,2.95,.15);
-        for(let i=-1;i<=1;i++) part(iron,k*2.18+i*.9,2.1,.23,.054,3,.12);
-      }
-      for(let i=0;i<6;i++) part(stone,0,.52-i*.105,2+i*.29,12,1,3.7);
-      const face=(material,u,y,d,r,thickness)=>add(material,new T.CylinderGeometry(r,r,thickness,44).rotateX(PI/2),...pt(u,y,d),yaw);
-      face(gold,3.6,8.65,.17,1.52,.27);
-      face(pale,3.6,8.65,.33,1.07,.08);
-      for(let i=0;i<12;i++){
-        const a=i*PI/6;
-        part(black,3.6+.88*sin(a),8.65+.88*cos(a),.385,.062,.105,.043);
-        orb(terracotta,...pt(3.6+1.32*sin(a),8.65+1.32*cos(a),.325),.106,.151,.09);
-      }
-      line(iron,[pt(3.15,9.12,.42),pt(3.6,8.65,.42),pt(4.21,8.14,.42)],.046,4);
-      if (typeof document !== 'undefined') {
-        const canvas=document.createElement('canvas');
-        canvas.width=1024;canvas.height=400;
-        const ctx=canvas.getContext('2d');
-        ctx.fillStyle='#ac2f18';ctx.textAlign='center';
-        ctx.font='900 203px Arial';ctx.fillText('ДОМ',512,189);
-        ctx.font='900 151px Arial';ctx.fillText('КУЛЬТУРЫ',512,360);
-        const sign=finish('Entrance lettering',0xffffff);
-        sign.map=new T.CanvasTexture(canvas);
-        sign.map.colorSpace=T.SRGBColorSpace;
-        sign.alphaTest=.4;
-        add(sign,new T.PlaneGeometry(7.7,3),...pt(-1.88,7.53,.21),yaw);
-      }
-    }
-    if(blank) return;
-    for(let i=0;i<bays;i++) {
-      const u=(i-(bays-1)/2)*(width-1.6)/bays;
-      if(arch||municipal) part(mat,u+(width-1.6)/bays*.5,h*.53,.075,.29,h*.86,.155);
-      for(let j=0;j<floors;j++) {
-        const loft=(h-.77)/floors, y=loft*(j+.53)+.22;
-        const w=Math.min(municipal?2.54:1.75,(width-1.6)/bays*.61);
-        const hh=municipal ? 1.94 : loft*.57;
-        part(plinth,u,y-.045,.004,w+.34,hh+.33,.064);
-        part(arch?cream:pale,u,y,.053,w+.21,hh+.18,.105);
-        part(panes[Math.floor(rand()*panes.length)],u,y,.145,w,hh,.066);
-        for(const k of municipal?[-1,1]:[0]) part(pale,u+k*w/6,y,.19,.065,hh,.06);
-        part(pale,u,y+hh*.18,.2,w,.067,.071);
-        part(pale,u,y-hh*.54,.17,w+.41,.11,.26);
-        if (j>0) {
-          const shadow = panes[2+(i%3)];
-          part(shadow,u,y+hh*.363,.186,w-.029,hh*.258,.012);
-          if (!municipal) part(pale,u,y+hh*.363,.205,.048,hh*.25,.026);
-        }
-        if(arch && j>0) {
-          const points = Array.from({length:11},(_,k)=>pt(u+cos(PI*k/10)*w*.55,y+hh*.5+.46*sin(PI*k/10),.121));
-          line(cream,points,.112,12);
-          part(cream,u,y+hh*.5+.49,.18,.21,.27,.25);
-          for(const k of [-1,1]) part(cream,u+k*w*.58,y,.13,.146,hh,.2);
-        }
-      }
-    }
-    if(floors===2 && !municipal) part(cream,0,(h-.66)/2,.12,width,.16,.28);
-    if(arch) {
-      for(let i=0;i<width/.45;i++) part(cream,-width/2+i*.45,h-.47,.17,.22,.295,.25);
-      part(cream,0,h+.49,.05,width*.19,1.36,.41);
-      part(slate,0,h+1.17,.05,width*.2,.136,.58);
-      part(terracotta,0,3.46,.24,width*.41,.694,.28);
-      for(const k of [-1,1]) part(plinth,k*width*.1,1.41,.33,1.24,2.77,.16);
-    }
-    // Side elevations visible from the ends of the promenade.
-    for(const k of [-1,1]) for(let i=1;i<depth/3.15;i++) for(let j=0;j<floors;j++) {
-      const y=h*(.28+j*.46);
-      part(cream,k*(width*.5+.035),y,-i*3.1,.11,2.08,1.6);
-      part(panes[(i+j)%5],k*(width*.5+.12),y,-i*3.1,.055,1.87,1.39);
-      part(pale,k*(width*.5+.17),y,-i*3.1,.064,1.87,.058);
-    }
-  }
-  block(mustard,-87,20,PI/2,39,16,9,13,2,'merchant');
-  block(cream,-68,-8,PI/2,16,22,8.6,5,2);
-  block(brick,-86,-36,PI/2,17,17,7.3,5,2);
-  block(lime,6,-41,0,10,12,6.7,3,2);
-  block(cream,62,-42,0,54,10,7,17,2);
-  block(brick,-36,-54,0,37,17,8,11,2);
-  block(culture,21.2,27.5,PI,13.8,12,10.8,4,2);
-  block(lime,51.4,26.8,PI,13.8,12,11.6,0,2,'blind');
-  block(culture,36.3,36.1,PI,17.1,23,9.1,5,2);
-  block(lime,36,32.6,PI,10,4,5.25,0,1);
-  block(lime,13.8,29.3,PI,5.55,7,4.43,0,1);
-  block(culture,11.4,44,-PI/2,11,24,10.5,4,2);
-  block(lime,13,53.8,PI,14,26,11.8,0,2,'entrance');
-  block(mustard,115,-18,-PI/2,38,12,9.83,12,2,'merchant');
-  block(cream,118,14,-PI/2,33,12,8.6,10,2,'merchant');
-  block(cream,110,58,-PI/2,17,15,8.8,5,2);
-  block(brick,106,-69,-PI/2,18,14,7.5,6,2);
+// Rectified to the pond axes from OSM way 114688965. [west,east,near,far]
+// are local x and z bounds in metres. Include the portico in the exclusion zone.
+export const hallFootprint = [
+  [14,28,27,39], [44,58.4,25.8,51], [28,44,36,60.6],
+  [10,28,38,51], [5.3,10,39.8,50.4], [12.4,25.9,50.4,80],
+  [25.9,28,51,60.6], [42.4,52.4,51,63.5], [10.5,29,80,86],
+  [11.2,16.3,29,38],
+];
 
-  // Parked cars along the perimeter road, away from the pedestrian deck.
-  const paint = [0x273b50,0x6a7379,0xcacdd0,0x242428,0x663333].map(c=>finish('Paint',c,.45,.29));
-  function car(x,z,a,c) {
-    const pt=(u,y,v)=>[x+cos(a)*u+sin(a)*v,1.147+y,z+cos(a)*v-sin(a)*u];
-    const m=paint[c];
-    box(m,...pt(0,.63,0),4.34,.57,1.78,a);
-    box(m,...pt(.45,.924,0),3.49,.128,1.75,a);
-    const cabin=new T.CylinderGeometry(.68,1,1,4).rotateY(PI/4).scale(1.95,.584,1.18);
-    add(panes[0],cabin,...pt(.22,1.218,0),a);
-    box(m,...pt(.22,1.524,0),1.99,.071,1.22,a);
+export function hallClearance(x,z) {
+  return Math.min(...hallFootprint.map(([l,r,n,f]) =>
+    Math.hypot(Math.max(l-x,0,x-r), Math.max(n-z,0,z-f))));
+}
+
+export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
+  const pale = finish('Window frames',0xfbf9ee);
+  const {sin,cos,PI}=Math;
+  const ochre=finish('Cultural centre',0xffe6a1);
+  const white=finish('Lime render',0xfffaeb);
+  const roof=finish('Roofing',0x8292a1,.35,.55);
+  const zinc=finish('Zinc',0x747881,.51,.42);
+  const base=finish('Block masonry',0x514b47);
+  const glass=finish('Window glass',0x465b68,.33,.2);
+  const door=finish('Door',0x473b32);
+
+  const gold=finish('Gilded leaves',0xf3b933,.42,.35);
+  const brick=finish('Entrance granite',0x834c45);
+  const ground=1.28;
+  // The wings share walls around the raised stage house. Do not scatter
+  // window bays round the building or through the neighbouring volumes.
+  function wing(index,mat,h,pitch=0,ridgeAlongZ=false) {
+    const [l,r,n,f]=hallFootprint[index];
+    const x=(l+r)/2, z=(n+f)/2, w=r-l, d=f-n;
+    box(mat,x,ground+h/2-.16,z,w,h+.32,d);
+    box(base,x,ground+.23,z,w+.14,.81,d+.14);
+    box(zinc,x,ground+.67,z,w+.18,.055,d+.18);
+    box(white,x,ground+h-.12,z,w+.3,.23,d+.3);
+    box(zinc,x,ground+h,z,w+.38,.08,d+.38);
+    if (!pitch) return;
+    const half=(ridgeAlongZ?w:d)/2+.24;
+    const length=(ridgeAlongZ?d:w)+.45;
+    const angle=Math.atan2(pitch,half);
+    const yaw=ridgeAlongZ?PI/2:0;
+    const along=Math.hypot(half,pitch);
     for(const s of [-1,1]) {
-      box(m,...pt(.33,1.207,s*.712),.103,.6,.092,a);
-      box(lead,...pt(0,.387,s*.896),3.72,.071,.022,a);
-      box(pale,...pt(-2.19,.768,s*.61),.065,.149,.38,a);
-      box(terracotta,...pt(2.19,.747,s*.642),.065,.16,.34,a);
-      box(black,...pt(s*2.176,.53,0),.064,.21,.65,a);
-      for (const k of [-1,1]) {
-        add(black,new T.CylinderGeometry(.344,.344,.244,14).rotateX(PI/2),...pt(k*1.37,.35,s*.836),a);
-        add(lead,new T.CylinderGeometry(.194,.194,.013,12).rotateX(PI/2),...pt(k*1.37,.35,s*.962),a);
+      const px=x+s*half*.5*sin(yaw), pz=z+s*half*.5*cos(yaw);
+      add(roof,new T.BoxGeometry(length,.13,along),px,ground+h+pitch/2,pz,yaw,s*angle);
+      const nSeams=Math.round(length/.68);
+      for(let j=0;j<=nSeams;j++) {
+        const u=(j/nSeams-.5)*length;
+        add(zinc,new T.BoxGeometry(.014,.028,along),px+u*cos(yaw),ground+h+pitch/2+.074,pz-u*sin(yaw),yaw,s*angle);
       }
+      const gable=new T.Shape([new T.Vector2(-half,0),new T.Vector2(half,0),new T.Vector2(0,pitch)]);
+      add(mat,new T.ExtrudeGeometry(gable,{depth:.13,bevelEnabled:false}),
+        x+s*(length*.5-.24)*cos(yaw),ground+h,z-s*(length*.5-.24)*sin(yaw),yaw+PI/2);
     }
+    box(zinc,x,ground+h+pitch+.09,z,length,.13,.18,yaw);
   }
-  for(const [z,c] of [[-21,2],[-16,0],[-8,3],[-1,1],[9,0],[12,2],[16,1]]) {
-    car(97,z,0,c);
-    car(-51.5,z,PI,(c+1)%5);
+  wing(0,ochre,9.85,1.51);
+  wing(1,white,10.6);
+  wing(2,ochre,7.65,2.4);
+  wing(3,ochre,10.85);
+  wing(4,white,4.55,1.03);
+  wing(5,ochre,10.81,1.22,true);
+  wing(6,ochre,8.02);
+  wing(7,white,10.9);
+  wing(9,white,3.8,.99);
+  // Walls rising above the lower pitched roofs.
+  box(ochre,34.2,8.54,48.2,12.3,12.87,13.4);
+  box(zinc,34.2,15.02,48.2,12.47,.12,13.61);
+  box(white,19.15,7.56,80.09,13.63,12.63,.34);
+  box(zinc,19.15,13.91,80.09,13.79,.084,.47);
+  function windowAt(x,z,y,yaw,w=1.8,h=1.74,transom=true) {
+    function part(m,u,v,d,width,height,depth) {
+      box(m,x+u*cos(yaw)+d*sin(yaw),y+v,z-u*sin(yaw)+d*cos(yaw),width,height,depth,yaw);
+    }
+    part(base,0,0,.015,w+.2,h+.2,.04);
+    part(pale,0,0,.06,w+.14,h+.14,.075);
+    part(glass,0,0,.109,w,h,.036);
+    for(const s of [-1,1]) part(pale,s*w/6,0,.152,.058,h,.067);
+    if (transom) part(pale,0,h*.194,.156,w,.071,.07);
+    part(pale,0,-h/2-.077,.14,w+.32,.105,.32);
   }
-  for(const [x,c] of [[-22,1],[-14,3],[-3,0],[11,2],[21,4],[33,2]]) car(x,-26.35,0,c);
-  // Lattice communications mast on the far side of the road.
-  function mast(x,z,h) {
-    const corner=(k,y)=>{
-      const w=2.2-1.76*y/h;
-      return [x+w*cos(PI*k/2),y+1.1,z+w*sin(PI*k/2)];
+  for(const x of [15.84,19.25,22.69,26.13]) {
+    for(const y of [6.06,9.55]) windowAt(x,27,y,PI,1.73,1.68);
+    box(ochre,x+1.6,6.51,26.95,.28,9.02,.16);
+  }
+  box(pale,17.92,2.63,26.9,1.61,2.7,.19);
+  box(iron,17.92,2.59,26.77,.035,2.58,.04);
+  box(door,29.24,2.54,35.88,2.16,2.56,.25);
+  for(const x of [14.5,27.56,44.38,57.94]) {
+    const z=x<30?26.73:25.51;
+    line(zinc,[[x,11.16,z],[x,10.85,z-.19],[x,10.4,z],[x,1.8,z],[x,1.54,z-.24]],.063,12);
+    for(let i=2;i<=10;i+=2) disk(base,x,i,z,.081,.05,8);
+  }
+  for(const x of [18.1,24.5,32.4,40.5]) {
+    const z=x<28?24.97:33.7, y=x<28?11.8:9.78;
+    const front=new T.Shape([new T.Vector2(-.52,0),new T.Vector2(.52,0),new T.Vector2(0,.81)]);
+    add(door,new T.ExtrudeGeometry(front,{depth:2.4,bevelEnabled:false}),x,y,z+1.93);
+    for(const s of [-1,1]) add(roof,new T.BoxGeometry(1.12,.09,2.54).rotateZ(-s*.99),x+s*.31,y+.42,z+3.07);
+  }
+  for (const z of [55.2,58.94,62.63,66.34,70.1,73.85,77.57]) {
+    for (const y of [4.08,9.76]) windowAt(25.9,z,y,PI/2,1.91,2.66);
+  }
+  for (const x of [27.9,31.05,34.2,37.35,40.5,45.46]) {
+    for(const y of [3.74,7.18]) windowAt(x,x>42?63.5:60.6,y,0,1.86,1.58);
+  }
+  for(const z of [28,31.5,35,38.5,42,45.5,49]) {
+    for(const y of [3.7,7.26]) windowAt(58.4,z,y,PI/2,1.86,1.72);
+  }
+  // Facing the square, opposite the pond. Rounded right-hand landing,
+  // red stone stairs, dark posts, glazed doors and the clock on the sign.
+  function landing(m,y,h,r) {
+    box(m,18.1,y,82.48,15.2,h,2*r);
+    disk(m,25.68,y,82.48,r,h,48);
+  }
+  landing(brick,1.74,1.12,2.42);
+  landing(white,6.06,.53,2.67);
+  for(let i=0;i<6;i++) box(brick,16.22,1.32+i*.17,86.51-i*.34,9.45,.205,.41);
+  for(const x of [11.38,19.12,26.4]) disk(iron,x,4.01,83.95,.074,3.56,12);
+  for(let i=0;i<4;i++) {
+    const r=2.42;
+    const a=Array.from({length:16},(_,j)=>[25.68+r*sin(j*PI/30),2.47+i*.31,82.48+r*cos(j*PI/30)]);
+    line(iron,a,.023,16);
+  }
+  for(let i=1;i<=5;i++) disk(iron,25.68+2.42*sin(i*PI/10),2.85,82.48+2.42*cos(i*PI/10),.026,1.13,8);
+  for(const [x,w] of [[11.01,.88],[23.36,5]]) {
+    for(let j=0;j<=4;j++) box(iron,x+(j/4-.5)*w,2.85,84.84,.045,1.13,.05);
+    for(let j=0;j<4;j++) box(iron,x,2.47+j*.31,84.84,w,.043,.043);
+  }
+  box(door,21.96,3.58,80.25,4.23,2.72,.24);
+  for(let j=0;j<4;j++) {
+    box(glass,20.44+j*1.01,3.79,80.39,.92,1.94,.062);
+    box(pale,20.84+j*1.01,3.38,80.46,.035,.42,.078);
+  }
+  for(let i=0;i<6;i++) add(brick,new T.BoxGeometry(.28,.28,.09).rotateZ(PI/4),13.58+i*2.15,5.34,80.28);
+  if (typeof document !== 'undefined') {
+    const canvas=document.createElement('canvas');
+    canvas.width=2048;canvas.height=1024;
+    const ctx=canvas.getContext('2d');
+    // Hand-drawn foliage and berries around the face. The transparent
+    // parts leave the rendered plaster and the raised clock visible.
+    ctx.scale(2048/13.6,1024/6.8);
+    ctx.translate(-12.35,13.54);
+    ctx.textAlign='center';
+    ctx.save();
+    ctx.translate(16.65,-9.4);
+    ctx.scale(.009,.009);
+    ctx.shadowColor='#492215';ctx.shadowBlur=9;ctx.shadowOffsetY=6;
+    ctx.fillStyle='#be321b';ctx.font='900 177px Arial';ctx.fillText('ДОМ',0,0);
+    ctx.font='900 124px Arial';ctx.fillText('КУЛЬТУРЫ',0,170);
+    ctx.restore();
+    const leaf=(x,y,a,l,c)=>{
+      ctx.save();ctx.translate(x,-y);ctx.rotate(a);ctx.scale(l,l);
+      ctx.beginPath();ctx.moveTo(0,0);
+      ctx.bezierCurveTo(.13,-.42,.51,-.07,1,-.38);
+      ctx.bezierCurveTo(.76,.11,.44,.32,0,0);
+      ctx.fillStyle=c;ctx.fill();ctx.strokeStyle='#4a2316';ctx.lineWidth=.024;ctx.stroke();
+      ctx.beginPath();ctx.moveTo(.06,0);ctx.quadraticCurveTo(.49,-.008,.83,-.24);
+      ctx.strokeStyle='#ffe8a4';ctx.stroke();ctx.restore();
     };
-    for(let k=0;k<4;k++) {
-      line(lead,[corner(k,0),corner(k,h)],.074,1);
-      for(let i=0;i<14;i++) {
-        const y=i*h/14;
-        line(lead,[corner(k,y),corner(k+1,y),corner(k,y+h/14)],.033,4);
+    for(const [x,y,r] of [[13.53,9.94,.37],[19.79,9.94,.37],[21.98,11.82,.57],[23.13,12.14,.67],
+      [24.46,12.1,.64],[24.96,11,.62],[24.94,9.9,.55],[24.48,8.92,.67],[23.81,8.46,.39]]) {
+      for(let i=0;i<11;i++) leaf(x,y,i*2*PI/11,r*1.28,i%2?'#cc331e':'#f3b326');
+      for(let i=0;i<6;i++) {
+        const a=i*PI/3;
+        ctx.beginPath();ctx.arc(x+sin(a)*.32*r,-y+cos(a)*.32*r,r*.18,0,PI*2);
+        ctx.fillStyle='#aa170d';ctx.fill();ctx.strokeStyle='#491d0b';ctx.lineWidth=.016;ctx.stroke();
       }
     }
-    for (const y of [h*.57,h*.88,h]) {
-      disk(lead,x,y+1,z,1.49,.12,12);
-      for(let i=0;i<6;i++) disk(lead,x+1.4*cos(i*PI/3),y+1.71,z+1.4*sin(i*PI/3),.045,1.56,6);
+    const sign=finish('Entrance lettering',0xffffff);
+    sign.map=new T.CanvasTexture(canvas);sign.map.colorSpace=T.SRGBColorSpace;sign.alphaTest=.35;
+    add(sign,new T.PlaneGeometry(13.6,6.8),19.15,10.14,80.29);
+  }
+  const face=(material,d,r,thickness)=>add(material,new T.CylinderGeometry(r,r,thickness,64).rotateX(PI/2),23.17,10.32,d);
+  face(iron,80.41,1.15,.22);
+  face(gold,80.56,1.06,.11);
+  face(pale,80.64,.985,.08);
+  for(let i=0;i<12;i++){
+    const a=i*PI/6;
+    add(iron,new T.BoxGeometry(.045,.15,.046).rotateZ(-a),23.17+.85*sin(a),10.32+.85*cos(a),80.71);
+  }
+  line(iron,[[22.68,10.65,80.76],[23.17,10.32,80.76]],.045,1);
+  line(iron,[[23.17,10.32,80.77],[22.87,11.13,80.77]],.028,1);
+  // Two antenna silhouettes on the skyline in the summer deck photograph.
+  for(let k=0;k<4;k++) {
+    function corner(i,h) {
+      const w=2.2-1.76*h/43;
+      return [53+w*cos(PI*i/2),1.1+h,-72+w*sin(PI*i/2)];
+    }
+    line(zinc,[corner(k,0),corner(k,43)],.074,1);
+    for(let i=0;i<14;i++) {
+      const y=i*43/14;
+      line(zinc,[corner(k,y),corner(k+1,y)],.038,1);
+      line(zinc,[corner(k+1,y),corner(k,y+43/14)],.036,1);
     }
   }
-  mast(53,-72,43);
-  disk(lead,57,12.5,-47,.21,23,12);
-  disk(lead,57,23.5,-47,1.19,.25,16);
-  for (let i=0;i<7;i++) disk(lead,57+sin(i),24.27,-47+cos(i),.047,1.43,6);
+  for(const y of [25,38,43]) disk(zinc,53,y,-72,1.54,.18,12);
+  disk(zinc,57,12.5,-47,.21,23,12);
+  disk(zinc,57,23.5,-47,1.19,.25,16);
+  for (let i=0;i<7;i++) disk(zinc,57+sin(i),24.27,-47+cos(i),.047,1.43,6);
 }

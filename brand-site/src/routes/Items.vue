@@ -67,7 +67,7 @@
 
         <div v-if="canControl || audioFailed" ref="soundControls" class="exhibitControls">
           <div v-if="volumeOpen && canControl" ref="volumePanel" class="volumePanel" role="group" :aria-label="$t('items.volume')">
-            <label v-for="channel in volumeChannels" :key="channel">
+            <label v-for="channel in isFountain ? ['water'] : volumeChannels" :key="channel">
               <span>{{ $t(`items.volumeChannels.${channel}`) }} <strong>{{ viewerState.volumes[channel] }}%</strong></span>
               <input type="range" min="0" max="100" :value="viewerState.volumes[channel]" @input="setVolume(channel, $event)" />
             </label>
@@ -84,8 +84,11 @@
                 <option value="1">{{ $t('items.pondView') }}</option>
                 <option value="3">{{ $t('items.deckView') }}</option>
                 <option value="2">{{ $t('items.topView') }}</option>
+                <option value="5">{{ $t('items.hallView') }}</option>
+                <option value="6">{{ $t('items.entranceView') }}</option>
+                <option value="7">{{ $t('items.parkView') }}</option>
               </select>
-              <button v-else class="soundButton" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
+              <button class="soundButton" :aria-label="$t(soundLabel)" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
                 :aria-expanded="volumeOpen"
                 :title="$t('items.volumeHint')"
                 @pointerdown="startSoundHold"
@@ -96,7 +99,7 @@
                 @keydown.arrow-down.prevent="openVolumeWithKeyboard"
                 @click="toggleSound">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 5 9H2v6h3l6 5Z" /><path v-if="soundAudible" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" /><path v-else d="m16 9 6 6m0-6-6 6" /></svg>
-                {{ $t(soundLabel) }}
+                <span>{{ $t(soundLabel) }}</span>
               </button>
             </div>
           </div>
@@ -391,6 +394,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .exhibit { border-radius: 24px; }
   .stage { height: 490px; max-height: 70svh; min-height: 360px; }
   .playbackButtons { margin-left: auto; }
+  select + .soundButton span { display: none; }
+  select.soundButton { max-width: 42vw; }
+  .exhibitControls { right: 12px; }
   .soundButton { font-size: 13px; padding: 0 10px; }
 }
 .exhibit:fullscreen, .exhibit.expanded {

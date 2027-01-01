@@ -1,3 +1,5 @@
+import { Matrix4, Vector3 } from 'three';
+import { hallClearance } from './semenovArchitecture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -56,4 +58,26 @@ test('all seven local surface maps are valid WebP containers', async () => {
     assert.equal(data.toString('ascii', 8, 12), 'WEBP');
     assert.equal(data.readUInt32LE(4) + 8, data.length);
   }
+});
+
+test('trunks, branches and even the corners of leaf cards clear the cultural centre', () => {
+  const {model,dispose} = createFountain();
+  const point = new Vector3();
+  const instance = new Matrix4();
+  for (const name of ['Trunks','Limewash','Crown interior','Foliage','Spruce','New growth']) {
+    const mesh = model.getObjectByName(name);
+    assert.ok(mesh, name);
+    const positions = mesh.geometry.attributes.position;
+    let clearance = Infinity;
+    for (let i=0; i<(mesh.isInstancedMesh ? mesh.count : 1); i++) {
+      if (mesh.isInstancedMesh) mesh.getMatrixAt(i,instance);
+      for (let j=0; j<positions.count; j++) {
+        point.fromBufferAttribute(positions,j).applyMatrix4(instance);
+        clearance = Math.min(clearance,hallClearance(point.x,point.z));
+      }
+    }
+    assert.ok(clearance > .48, name + ' too close to the facade at ' + clearance);
+  }
+  assert.equal(model.getObjectByName('Paint'),undefined);
+  dispose();
 });

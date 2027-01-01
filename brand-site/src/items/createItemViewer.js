@@ -4,12 +4,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clampSpeed, DETENT, pointerDialDelta, speedAfterTurn } from './dialControl.js';
+import { createFountainAudio } from './fountainAudio.js';
 import { createGardenAudio, readGardenVolumes } from './gardenAudio.js';
 import { addGardenPaths } from './gardenPaths.js';
 import { createGardenRabbit } from './gardenRabbit.js';
 import { normalizeClipOrigin } from './modelTime.js';
 
-export function createItemViewer(host, { createFountain, label, onState, onProgress, onError, onAudioError }) {
+export function createItemViewer(host, { createFountain, waterUrl, label, onState, onProgress, onError, onAudioError }) {
   let disposed = false;
   let model;
   let fountain;
@@ -25,7 +26,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
   let frame;
   let lastFrame = performance.now();
   let lastHover = 0;
-  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: !createFountain, audioReady: false, volumes: readGardenVolumes(), dragging: false, ready: false };
+  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: !createFountain, audioReady: false, volumes: createFountain ? { water: 75 } : readGardenVolumes(), dragging: false, ready: false };
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -106,7 +107,9 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
 
   const effectiveSpeed = () => state.playing ? state.speed : 0;
   const emit = () => { if (!disposed) onState({ ...state, volumes: { ...state.volumes } }); };
-  const audio = createGardenAudio({
+  const makeAudio = createFountain ? createFountainAudio : createGardenAudio;
+  const audio = makeAudio({
+    url: waterUrl ?? `${import.meta.env.BASE_URL}items/semenov-fountain/water.mp3`,
     volumes: state.volumes,
     getTime: () => mixer?.time || 0,
     getSpeed: effectiveSpeed,
@@ -118,7 +121,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     onError: () => {
       state.soundEnabled = false;
       emit();
-      if (!disposed) onAudioError();
+      if (!disposed) onAudioError?.();
     },
   });
 
@@ -126,12 +129,20 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     const aspect = camera.aspect;
     const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
     const preset = [
-      { target: [0,1.04,0], direction: [1,0.089,-0.24], distance: Math.max(7.05, 9.86/aspect) },
-      { target: [0,0.38,0], direction: [-0.72,1.08,1], distance: Math.max(37,48/aspect) },
+      { target: [0,.93,0], direction: [-.46,0.081,-1], distance: 6.24 },
+      { target: [0,0.38,0], direction: [.52,.96,-1], distance: Math.max(37,48/aspect) },
       { target: [-0.15,0,0.53], direction: [-0.016,1,0.034], distance: Math.max(36.7,47/aspect) },
-      { target: [1.84,.85,2.54*deck], direction: [-1,.035,.83-.4*deck], distance: 7.94 },
+      { target: [.48+1.36*deck,.85,2.54*deck], direction: [-1,.035,.83-.4*deck], distance: 7.94 },
       { target: [0,.81,0], direction: [-.92,.082,-.36], distance: Math.max(3.12,2.87/aspect) },
+      { target: [7.94,2.12,9.72], direction: [-.51,.063,-1], distance: 12 },
+      { target: [9.25,2.36,27.15], direction: [.18,.035,1], distance: Math.max(13.45,11/aspect) },
+      { target: [-7.08,.63,17.1], direction: [.12,1,.45], distance: Math.max(17,21/aspect) },
     ][state.view];
+    // A longer dolly on narrow screens puts the observer inside the trees.
+    // Instead widen the vertical lens for the views from the bank.
+    const width = state.view === 0 ? 1.53 : state.view === 5 ? 1.1 : state.view === 3 ? 1.17 : 0;
+    camera.fov = THREE.MathUtils.clamp(2*Math.atan(.3153*width/aspect)*180/Math.PI,35,72);
+    camera.updateProjectionMatrix();
     controls.maxDistance = Math.max(70,preset.distance*1.35);
     initialTarget.set(...preset.target);
     initialPosition.set(...preset.direction).normalize().multiplyScalar(preset.distance).add(initialTarget);
@@ -271,7 +282,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
   controls.addEventListener('end', orbitEnd);
   function unlockAudio(event) {
     if (event?.target instanceof Element && event.target.closest('[data-garden-sound]')) return;
-    if (state.ready && state.soundEnabled) void audio.activate();
+    if (state.ready && state.soundEnabled && !createFountain) void audio.activate();
   }
   document.addEventListener('pointerup', unlockAudio);
   document.addEventListener('keydown', unlockAudio);
@@ -377,6 +388,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
     if (dial && dialRest) dial.quaternion.copy(dialRest).multiply(quaternion.setFromAxisAngle(dialAxis, dialAngle));
     moveCamera(delta);
     controls.update(delta);
+    if (fountain) audio.setDistance(camera.position.length());
     renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);
   }
@@ -502,16 +514,20 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
           renderer.shadowMap.autoUpdate = false;
           renderer.shadowMap.needsUpdate = true;
           floor.visible = false;
-          sky.intensity = 1.12;
+          sky.intensity = 1.54;
           sky.color.setHex(0xd0e3ff);
           key.intensity = 2.82;
-          fill.intensity = 0.54;
-          key.position.set(8,15,20);
-          key.shadow.camera.left = key.shadow.camera.bottom = -21;
-          key.shadow.camera.right = key.shadow.camera.top = 21;
+          fill.intensity = 1.18;
+          key.position.set(12,31,-13);
+          key.target.position.set(0,0,8);
+          scene.add(key.target);
+          key.shadow.camera.far = 86;
+          fill.position.set(-5,5,7);
+          key.shadow.camera.left = key.shadow.camera.bottom = -28;
+          key.shadow.camera.right = key.shadow.camera.top = 28;
           key.shadow.camera.updateProjectionMatrix();
           key.shadow.mapSize.set(2048,2048);
-          key.shadow.normalBias = 0.008;
+          key.shadow.normalBias = 0.016;
           renderer.toneMappingExposure = 0.93;
           scene.environmentIntensity = 0.36;
           scene.background = new THREE.Color(0xd0e0e9);
@@ -520,7 +536,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
           camera.far = 400;
           camera.updateProjectionMatrix();
           controls.enablePan = true;
-          controls.maxTargetRadius = 19;
+          controls.maxTargetRadius = 40;
           controls.maxPolarAngle = Math.PI * 0.495;
           frameFountain();
         } else {
@@ -550,7 +566,7 @@ export function createItemViewer(host, { createFountain, label, onState, onProgr
       emit();
     },
     toggleSound() {
-      if (state.soundEnabled && !state.audioReady) {
+      if (!createFountain && state.soundEnabled && !state.audioReady) {
         void audio.activate();
         return;
       }

@@ -37,7 +37,7 @@ const surfaces = {
   'Lime render': ['plaster', .22, .22, 3.77],
   'Plasterwork': ['plaster', .25, .25, 3.65],
   'Ochre stucco': ['plaster', .23, .23, 3.67],
-  'Brickwork': ['plaster', .21, .21, 3.47],
+  'Entrance granite': ['road', .42, .42, 2.36],
   'Granite': ['road', .66, .66, 2.44],
   'Oiled larch': ['deck', .82, .31, 2.6, 'along'],
 };

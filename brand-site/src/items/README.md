@@ -42,8 +42,13 @@ Google's Draco runtime is bundled under its Apache 2.0 license in `public/items/
 
 Open `/?page=items&item=semenov-fountain`. Drag to orbit, right-drag to pan,
 scroll or pinch to zoom, or use the shared keyboard/gamepad controls. The view
-selector offers water level, a close-up of the bowls, the entire pond, the deck and a near-vertical view.
-Reset returns to the fountain. The exhibit is silent.
+selector offers the waterline, bowls, pond, boardwalk, overhead view, two sides
+of the cultural centre and the park. Reset returns to the fountain.
+
+The sound button is off by default. Hold it or press Down Arrow for level
+control. The water loop is generated ambience from Sound, high-pass filtered,
+levelled and crossfaded over two seconds. It starts only on request, follows
+the distance from the fountain, and pauses with the water or a hidden page.
 
 The geometry in `semenovFountain.js` and `semenovPond.js` is generated locally.
 The view from above follows the [regional press service photograph](https://ih.gipernn.ru/hvoerwt97tda8_iddx9i_w-1200_wm-0.jpeg)
@@ -56,7 +61,19 @@ fountain model. Float centres and deck positions are estimated from the photo.
 The tier profiles and jets follow [ground photographs](https://www.nashi-progulki.ru/ru/list/article.php?id=4112)
 and a [local report](https://www.vgoroden.ru/statyi/odin-den-v-stolice-zolotoy-hohlomy-uyutnyy-reportazh-iz-semenova-v-nizhegorodskoy-oblasti).
 The deck view is based on [photo 59](https://ir.vgoroden.ru/rcofmhxv8d8wo_w42i36_w-1200/odin-den-v-stolice-zolotoy-hohlomy-uyutnyy-reportazh-iz-semenova-v-nizhegorodskoy-oblasti-fotografiya-59.jpeg) of the local report.
-Heights, ornament, plants, parked cars and background facades are approximations.
+
+The [cultural centre footprint](https://www.openstreetmap.org/way/114688965)
+and [park](https://www.openstreetmap.org/way/215982104) are aligned with the
+pond. The layout includes the [circular walk](https://www.openstreetmap.org/way/1076995313)
+and [two](https://www.openstreetmap.org/way/88887416) [alleys](https://www.openstreetmap.org/way/205463102).
+The [main entrance photo](https://www.komandirovka.ru/sights/semenov/gorodskoy-dom-kulturyi/)
+and [wider elevation](https://nn.kassir.ru/doma-kultury/tsentr-kulturyi-i-iskusstva-gsemenov)
+show the portico and the adjoining wings.
+[Footage from 2023](https://rutube.ru/video/247a6a5ab2dd41f31cf458742be30c1f/)
+shows the entrance at 05:15, the opposite elevation at 05:25 and the park
+at 05:35. The earlier blue retaining wall predates the timber deck.
+Heights, ornament, planting and window positions are estimates. Cars, speculative
+street buildings and a likeness of the memorial bust are omitted.
 The scene is a summer reconstruction based on multiple dates and viewpoints.
 No photographs of the site are bundled. The catalog poster is a WebP capture of the
 viewer canvas at 840 × 840.
