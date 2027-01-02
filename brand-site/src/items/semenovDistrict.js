@@ -283,14 +283,15 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,asphalt,park,pa
   }
   // Streets approach the pond at an angle. Continue through the junctions
   // and stop at the model boundary instead of extending an infinite plane.
-  function strip(m,x,z,u,v,width,y=1.158,h=.16) {
+  // Sidewalks must clear the road even where the approach strips overlap.
+  function strip(m,x,z,u,v,width,y=m===path?1.222:1.158,h=.16) {
     box(m,(x+u)/2,y-h/2,(z+v)/2,width,h,Math.hypot(u-x,v-z),Math.atan2(u-x,v-z));
   }
   const curb=finish('Verge edging',0xc3bfb0);
   strip(asphalt,24,-79.86,25,-31,10);
-  strip(asphalt,42,-22,73,21,10.6);
+  strip(asphalt,42,-22,73,21,10.6,1.15);
   strip(asphalt,73,20,79,107,10.5);
-  strip(asphalt,69,21,108,-50,10.7);
+  strip(asphalt,69,21,108,-50,10.7,1.166);
   strip(asphalt,-55,-27,-86,-54,9);
   strip(asphalt,-56,46,-59,132,9);
   strip(asphalt,-59,19,-83,19,6);
@@ -300,7 +301,7 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,asphalt,park,pa
   strip(asphalt,95.3,-36,95.3,22,18.3,1.11);
   strip(asphalt,56.6,-4,56.6,25.8,14.4,1.175);
   for(let i=0;i<7;i++) strip(chalk,49.28,1+i*3.13,55.7,1+i*3.13,.09,1.19,.018);
-  strip(park,3,-36.57,16,-36.57,3.54,1.22);
+  strip(park,3,-36.57,16,-36.57,3.54,1.238);
   strip(curb,1,-34.69,16,-34.69,.16,1.26);
   strip(park,-61.03,-15,-61.03,39,2.4,1.14);
   strip(curb,-50.42,22,-50.42,45,.22,1.25);
@@ -312,10 +313,10 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,asphalt,park,pa
   strip(asphalt,88,30,125,40,8.4,1.177);
   for(let i=0;i<13;i++) strip(chalk,104,-33+2.63*i,106.8,-33+2.63*i,.08,1.19,.02);
   strip(path,-26,-53.18,-26,-36,12.5);
-  strip(path,-78,0,-78,36,3.18);
+  strip(path,-78,0,-78,36,3.18,1.23);
   strip(path,-84,40,-62,40,2.87);
   strip(path,61,83,67,85,4);
-  strip(path,-50,85,7,85,4.6);
+  strip(path,-50,85,7,85,4.6,1.235);
   strip(asphalt,-50,86,-57,86,8,1.174);
   strip(asphalt,53,92,79,92,8,1.176);
 

@@ -12,26 +12,26 @@
       <ul v-if="!item" class="catalog" :aria-label="$t('items.chooseItem')">
         <li v-for="entry in items" :key="entry.slug">
           <RouterLink class="itemCard" :to="{ query: { page: 'items', item: entry.slug } }">
-            <img :class="{ squarePoster: entry.slug === 'semenov-fountain' }" :src="assetUrl(entry, 'poster.webp')" alt="" width="300" height="300" />
+            <img :src="assetUrl(entry, 'poster.webp')" alt="" width="300" height="300" />
             <strong>{{ $t(entry.name) }}</strong>
           </RouterLink>
         </li>
       </ul>
 
       <div v-else ref="exhibit" class="exhibit" :class="{ expanded }">
-        <div class="stage" :class="{ pond: isFountain, turning: viewerState.dragging }" :aria-busy="loading">
+        <div class="stage" :class="{ turning: viewerState.dragging }" :aria-busy="loading">
           <div ref="viewport" class="viewport" :class="{ concealed: !viewerState.ready || failed }" />
           <div v-if="loading && !failed" class="stageOverlay" role="status">
             <img :src="assetUrl(item, 'poster.webp')" alt="" width="480" height="480" />
-            <span class="loadingPill"><span class="loadingDot" />{{ $t(isFountain ? 'items.fountainLoading' : 'items.loading') }} {{ progress }}%</span>
+            <span class="loadingPill"><span class="loadingDot" />{{ $t('items.loading') }} {{ progress }}%</span>
           </div>
           <div v-if="failed" class="errorOverlay" role="alert">
             <p>{{ $t('items.loadError') }}</p>
             <button class="primaryButton" type="button" @click="loadViewer">{{ $t('items.retry') }}</button>
           </div>
-          <a v-if="isFountain && canControl" class="mapCredit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+          <a v-if="item.credit && canControl" class="mapCredit" :href="item.credit.url" target="_blank" rel="noopener">{{ item.credit.label }}</a>
           <div v-if="canControl" class="stageTopline">
-            <span class="liveBadge"><span />{{ $t(isRunning ? (isFountain ? (viewerState.frozen ? 'items.frozenPond' : 'items.fountainLive') : 'items.live') : 'items.paused') }}</span>
+            <span class="liveBadge"><span />{{ $t(isRunning ? 'items.live' : 'items.paused') }}</span>
             <div ref="viewButtons" class="viewButtons">
               <button
                 class="iconButton helpButton"
@@ -50,7 +50,7 @@
                 <strong>{{ $t('items.cameraHelp') }}</strong>
                 <p>{{ $t('items.cameraKeyboard') }}</p>
                 <p>{{ $t('items.cameraGamepad') }}</p>
-                <p>{{ $t(isFountain ? 'items.fountainHelp' : 'items.petRabbit') }}</p>
+                <p>{{ $t(item.help) }}</p>
               </div>
               <button class="iconButton" type="button" :title="$t('items.resetView')" :aria-label="$t('items.resetView')" @click="viewer?.resetView()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.8 9M3 4v6h6" /></svg>
@@ -67,19 +67,10 @@
 
         <div v-if="canControl || audioFailed" ref="soundControls" class="exhibitControls">
           <div v-if="volumeOpen && canControl" ref="volumePanel" class="volumePanel" role="group" :aria-label="$t('items.volume')">
-            <label v-for="channel in isFountain ? ['water'] : volumeChannels" :key="channel">
-              <span>{{ $t(`items.volumeChannels.${channel}`) }} <strong>{{ viewerState.volumes[channel] }}%</strong></span>
-              <input type="range" min="0" max="100" :value="viewerState.volumes[channel]" @input="setVolume(channel, $event)" />
+            <label v-for="channel in volumeChannels" :key="channel">
+              <span>{{ $t(`items.volumeChannels.${channel}`) }} <strong>{{ channel === 'water' && viewerState.frozen ? $t('items.frozenPond') : viewerState.volumes[channel] + '%' }}</strong></span>
+              <input type="range" :disabled="channel === 'water' && viewerState.frozen" min="0" max="100" :value="viewerState.volumes[channel]" @input="setVolume(channel, $event)" />
             </label>
-          </div>
-          <div v-if="isFountain && canControl && !volumeOpen" class="weatherControls">
-            <span v-if="viewerState.season==='auto' || viewerState.light==='auto'" class="sceneTime">{{ viewerState.localTime }}</span>
-            <select :aria-label="$t('items.season')" :value="viewerState.season" @change="viewer?.setEnvironment($event.target.value, viewerState.light)">
-              <option v-for="name in ['spring','summer','autumn','winter','auto']" :key="name" :value="name">{{ $t('items.'+name) }}{{ name==='auto' ? ' · '+$t('items.'+viewerState.activeSeason) : '' }}</option>
-            </select>
-            <select :aria-label="$t('items.lighting')" :value="viewerState.light" @change="viewer?.setEnvironment(viewerState.season, $event.target.value)">
-              <option v-for="name in ['day','night','auto']" :key="name" :value="name">{{ $t('items.'+name) }}{{ name==='auto' ? ' · '+$t('items.'+viewerState.activeLight) : '' }}</option>
-            </select>
           </div>
           <div class="controlHeading">
             <div class="playbackButtons">
@@ -87,39 +78,13 @@
                 <svg v-if="isRunning" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z" /></svg>
               </button>
-              <select v-if="isFountain" class="soundButton" :value="viewerState.view" :aria-label="$t('items.view')" @change="viewer?.setView(Number($event.target.value))">
-                <option value="0">{{ $t('items.closeView') }}</option>
-                <option value="15">{{ $t('items.districtView') }}</option>
-                <option value="4">{{ $t('items.bowlsView') }}</option>
-                <option value="1">{{ $t('items.pondView') }}</option>
-                <option value="3">{{ $t('items.deckView') }}</option>
-                <option value="2">{{ $t('items.topView') }}</option>
-                <option value="5">{{ $t('items.hallView') }}</option>
-                <option value="6">{{ $t('items.entranceView') }}</option>
-                <option value="7">{{ $t('items.parkView') }}</option>
-                <optgroup :label="$t('items.photoViews')">
-                  <option value="8">{{ $t('items.jetsView') }}</option>
-                  <option value="9">{{ $t('items.walkView') }}</option>
-                  <option value="10">{{ $t('items.wingView') }}</option>
-                  <option value="11">{{ $t('items.squareView') }}</option>
-                  <option value="12">{{ $t('items.alleyView') }}</option>
-                  <option value="13">{{ $t('items.aerialView') }}</option>
-                </optgroup>
-                <optgroup :label="$t('items.streetViews')">
-                  <option value="14">{{ $t('items.streetView') }}</option>
-                  <option value="18">{{ $t('items.shoreStreet') }}</option>
-                  <option value="16">{{ $t('items.kirovaView') }}</option>
-                  <option value="17">{{ $t('items.fireView') }}</option>
-                  <option value="19">{{ $t('items.roadPond') }}</option>
-                  <option value="20">{{ $t('items.studioView') }}</option>
-                  <option value="21">{{ $t('items.schoolView') }}</option>
-                  <option value="22">{{ $t('items.sovietView') }}</option>
-                  <option value="23">{{ $t('items.parkStreet') }}</option>
-                  <option value="24">{{ $t('items.hallStreet') }}</option>
-                  <option value="25">{{ $t('items.farStreet') }}</option>
+              <select class="soundButton" :value="viewerState.view" :aria-label="$t('items.view')" @change="viewer?.setView(Number($event.target.value))">
+                <option v-for="[id, key] in item.views" :key="id" :value="id">{{ $t('items.' + key) }}</option>
+                <optgroup v-for="group in item.groups" :key="group.label" :label="$t('items.' + group.label)">
+                  <option v-for="[id, key] in group.views" :key="id" :value="id">{{ $t('items.' + key) }}</option>
                 </optgroup>
               </select>
-              <button class="soundButton" :aria-label="$t(soundLabel)" data-garden-sound type="button" :disabled="!canControl || viewerState.frozen" :aria-pressed="soundAudible"
+              <button class="soundButton" :aria-label="$t(soundLabel)" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
                 :aria-expanded="volumeOpen"
                 :title="$t('items.volumeHint')"
                 @pointerdown="startSoundHold"
@@ -144,11 +109,33 @@
 <script>
 import { defineComponent, markRaw } from 'vue';
 import HeadBar from '@/components/HeadBar.vue';
-import { GARDEN_VOLUME_CHANNELS } from '@/items/gardenAudio.js';
 
 const items = [
-  { slug: 'quiet-garden', name: 'items.gardenName' },
-  { slug: 'semenov-fountain', name: 'items.fountainName' },
+  {
+    slug: 'quiet-garden', name: 'items.gardenName', help: 'items.petRabbit', label: 'items.viewerLabel',
+    views: [[0, 'frontView'], [1, 'rightView'], [2, 'leftView'], [3, 'topView']],
+  },
+  {
+    slug: 'semenov-fountain', name: 'items.fountainName', help: 'items.fountainHelp', label: 'items.fountainLabel',
+    credit: { url: 'https://www.openstreetmap.org/copyright', label: '© OpenStreetMap' },
+    views: [
+      [0, 'closeView'], [15, 'districtView'], [4, 'bowlsView'], [1, 'pondView'], [3, 'deckView'],
+      [2, 'topView'], [5, 'hallView'], [6, 'entranceView'], [7, 'parkView'],
+    ],
+    groups: [
+      {
+        label: 'photoViews',
+        views: [[8, 'jetsView'], [9, 'walkView'], [10, 'wingView'], [11, 'squareView'], [12, 'alleyView'], [13, 'aerialView']],
+      },
+      {
+        label: 'streetViews',
+        views: [
+          [14, 'streetView'], [18, 'shoreStreet'], [16, 'kirovaView'], [17, 'fireView'], [19, 'roadPond'],
+          [20, 'studioView'], [21, 'schoolView'], [22, 'sovietView'], [23, 'parkStreet'], [24, 'hallStreet'], [25, 'farStreet'],
+        ],
+      },
+    ],
+  },
 ];
 const catalogLink = { query: { page: 'items' } };
 
@@ -166,17 +153,17 @@ export default defineComponent({
       failed: false,
       audioFailed: false,
       volumeOpen: false,
-      volumeChannels: GARDEN_VOLUME_CHANNELS,
       soundHoldTimer: null,
       soundHeld: false,
       progress: 0,
       viewer: null,
       destroyed: false,
       loadAttempt: 0,
-      viewerState: { ready: false, speed: 1, playing: true, soundEnabled: true, audioReady: false, volumes: {}, dragging: false },
+      viewerState: { ready: false, speed: 1, playing: true, soundEnabled: false, audioReady: false, volumes: {}, dragging: false },
     };
   },
   computed: {
+    volumeChannels() { return Object.keys(this.viewerState.volumes); },
     item() { return items.find((entry) => entry.slug === this.$route.query.item); },
     isFountain() { return this.item?.slug === 'semenov-fountain'; },
     headItems() {
@@ -191,7 +178,6 @@ export default defineComponent({
     },
     soundAudible() { return this.viewerState.soundEnabled && this.viewerState.audioReady; },
     soundLabel() {
-      if (this.viewerState.frozen) return 'items.frozenPond';
       if (this.viewerState.soundEnabled && !this.viewerState.audioReady) return 'items.soundStart';
       return this.soundAudible ? 'items.soundOn' : 'items.soundOff';
     },
@@ -283,7 +269,7 @@ export default defineComponent({
         if (this.destroyed || attempt !== this.loadAttempt) return;
         this.viewer = markRaw(createItemViewer(this.$refs.viewport, {
           createFountain,
-          label: this.$t(this.isFountain ? 'items.fountainLabel' : 'items.viewerLabel'),
+          label: this.$t(item.label),
           onState: (state) => {
             if (this.destroyed || attempt !== this.loadAttempt) return;
             this.viewerState = state;
@@ -346,26 +332,11 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 .catalog { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 260px)); gap: 16px; }
 .itemCard { text-decoration: none; box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: 100%; border: 2px solid transparent; border-radius: 28px; padding: 20px; background: #fff; color: #252e22; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, transform .2s; }
 .itemCard:hover { transform: translateY(-3px); }
-.itemCard img { width: 100%; height: 235px; object-fit: contain; margin: 4px 0 16px; }
-.itemCard img.squarePoster { object-fit: cover; border-radius: 16px; }
-.weatherControls { position:relative; width:fit-content; margin:0 0 7px auto; display:flex; gap:4px; padding:4px; border-radius:17px; background:#132923e0; }
-.weatherControls select { color:#fff; font:inherit; font-size:13px; padding:7px; cursor:pointer; border:0; border-radius:12px; background:#ffffff13; }
-.sceneTime { color:#fff; font-size:12px; font-variant-numeric:tabular-nums; align-self:center; padding:0 6px; }
-@media (max-width:640px) {
-  .stage.pond .mapCredit { bottom:111px; }
-  .sceneTime { position:absolute; bottom:100%; right:0; margin-bottom:3px; background:#132923e0; border-radius:12px; padding:3px 8px; }
-  .weatherControls select { max-width:32vw; }
-}
-.weatherControls option { color:#202d27; background:#fff; }
-@media(max-width:430px) {
-  .weatherControls select { padding:5px; font-size:12px; }
-  .stage.pond .mapCredit { left:12px; font-size:9px; }
-}
+.itemCard img { width: 100%; height: 235px; object-fit: contain; border-radius: 16px; margin: 4px 0 16px; }
 .mapCredit { position: absolute; bottom: 8px; left: 12px; padding: 3px 6px; background: #15241dba; color: white; text-decoration: none; font-size: 11px; border-radius: 5px; }
 .itemCard strong { margin-top: 7px; font-size: 28px; }
 .exhibit { position: relative; min-width: 0; overflow: hidden; border-radius: 32px; }
 .stage { position: relative; isolation: isolate; height: clamp(450px, 63vh, 680px); background: radial-gradient(ellipse at 50% 42%, #3a514c 0%, #263b38 54%, #142326 100%); }
-.stage.pond .liveBadge { background: #15241dba; padding: 8px 12px; border-radius: 20px; }
 .stage.turning { box-shadow: inset 0 0 0 3px #a7bd8e; }
 .viewport { position: absolute; inset: 0; }
 .viewport.concealed { visibility: hidden; }
@@ -396,7 +367,7 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 }
 .helpPanel p { margin: 8px 0 0; line-height: 1.4; }
 .stageTopline > * { pointer-events: auto; }
-.liveBadge { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #e4eddd; }
+.liveBadge { background: #15241dba; padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; gap: 7px; font-size: 13px; color: #e4eddd; }
 .iconButton, .soundButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid #e1e5dc; border-radius: 14px; color: #35402c; background: #f7f9f3; font: inherit; cursor: pointer; }
 .iconButton { width: 42px; padding: 0; flex-shrink: 0; }
 .iconButton svg, .soundButton svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -410,9 +381,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   gap: 10px;
   margin-bottom: 8px;
   padding: 12px;
-  width: 200px;
+  width: 214px;
   max-height: min(45vh, 320px);
   overflow-y: auto;
+  margin-left: auto;
   border-radius: 14px;
   color: #35402c;
   background: #f7f9f3;
@@ -422,8 +394,16 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .volumePanel input { width: 100%; margin: 0; accent-color: #647b50; }
 .controlHeading { display: flex; justify-content: flex-end; }
 .playbackButtons { display: flex; gap: 8px; }
+select.soundButton { width: 194px; min-width: 0; text-overflow: ellipsis; }
+button.soundButton { min-width: 150px; }
+select:focus-visible { outline: 3px solid #877bff; outline-offset: 4px; }
 .liveBadge span { background: #b7d590; }
 .audioWarning { color: #f5cd98; font-size: 14px; }
+@media (min-width: 769px) and (max-width: 1100px) {
+  .itemsPage :deep(.headBar) { padding: 32px 24px; }
+  .itemsPage :deep(.switchItem) { font-size: 3.1vw; }
+  .itemsPage :deep(.navBar) { gap: 2.4vw; }
+}
 @media(max-width: 1000px) {
   .itemsContent { padding: 20px 24px 40px; }
   .itemCard { padding: 16px; }
@@ -439,8 +419,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .exhibit { border-radius: 24px; }
   .stage { height: 490px; max-height: 70svh; min-height: 360px; }
   .playbackButtons { margin-left: auto; }
+  .mapCredit { left: 12px; bottom: 69px; font-size: 10px; }
+  .stageTopline { left: 12px; right: 12px; }
+  button.soundButton { min-width: 42px; }
   select + .soundButton span { display: none; }
-  select.soundButton { max-width: 42vw; }
+  select.soundButton { max-width: min(45vw, calc(100vw - 166px)); }
   .exhibitControls { right: 12px; }
   .soundButton { font-size: 13px; padding: 0 10px; }
 }

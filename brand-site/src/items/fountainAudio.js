@@ -1,58 +1,122 @@
-// The viewer starts silent. Create and unlock Web Audio only on a sound gesture.
-export function createFountainAudio({volumes, getSpeed, onReady, onError, url}) {
-  let context, source, gain, pending;
-  let active = !document.hidden, enabled = false, disposed = false;
-  let distance = 7;
+const defaults = { master: 100, street: 78, water: 75 };
+const storageKey = 'semenov-fountain-volumes';
+const clamp = value => Math.max(0, Math.min(100, value));
+
+export function readFountainVolumes() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch { /* Optional storage. */ }
+  return Object.fromEntries(Object.entries(defaults).map(([key, fallback]) =>
+    [key, Number.isFinite(saved?.[key]) ? clamp(saved[key]) : fallback]));
+}
+
+// Camera coordinates are in viewer units. The busy stretches of road follow
+// the south bank and the two ends of the pond. Keep a diffuse bed above town.
+export function streetLevel(x, y, z) {
+  const scale = .39 * .88;
+  const road = Math.min(
+    Math.hypot(z + 29 * scale, Math.max(0, Math.abs(x) - 53 * scale)),
+    Math.hypot(x + 55 * scale, Math.max(0, Math.abs(z - 9 * scale) - 39 * scale)),
+    Math.hypot(x - 53 * scale, Math.max(0, Math.abs(z) - 25 * scale)),
+  );
+  return .27 + .73 / Math.hypot(1, road / 5, y / 12);
+}
+
+export function createFountainAudio({ volumes, getSpeed, onReady, onError, url, streetUrl }) {
   const controller = new AbortController();
+  const tracks = {};
+  let context, pending;
+  let active = !document.hidden, enabled = false, disposed = false;
+  let winter = false, night = false;
+  let distance = 7, street = .6;
+
   function sync() {
-    if (!source) return;
-    const audible = active && enabled && getSpeed() > 0;
-    const level = audible ? volumes.water / 100 / Math.hypot(1, distance / 11) : 0;
-    gain.gain.setTargetAtTime(level, context.currentTime, .055);
-    source.playbackRate.value = audible ? 1 : 0;
+    if (!context || disposed) return;
+    const running = active && enabled && getSpeed() > 0;
+    for (const [name, track] of Object.entries(tracks)) {
+      const { source, gain } = track;
+      const playing = running && (name !== 'water' || !winter);
+      const level = name === 'water'
+        ? 1 / Math.hypot(1, distance / 11)
+        : street * (night ? .62 : 1);
+      const volume = volumes.master * volumes[name] / 10000;
+      gain.gain.setTargetAtTime(playing ? volume * level : 0, context.currentTime, .045);
+      // Leave both loops at their natural pitch. Pause the source after
+      // fading its gain so a pause in the middle of a wave cannot click.
+      if (track.playing === playing) continue;
+      track.playing = playing;
+      source.playbackRate.cancelScheduledValues(context.currentTime);
+      source.playbackRate.setValueAtTime(playing ? 1 : 0, context.currentTime + (playing ? 0 : .24));
+    }
   }
-  async function load() {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error('Fountain audio unavailable');
+
+  async function load(name, file) {
+    if (tracks[name]) return;
+    const response = await fetch(file, { signal: controller.signal });
+    if (!response.ok) throw new Error('Missing ambience');
     const buffer = await context.decodeAudioData(await response.arrayBuffer());
     if (disposed) return;
-    gain = context.createGain();
+    const gain = context.createGain();
     gain.gain.value = 0;
-    gain.connect(context.destination);
-    source = context.createBufferSource();
+    const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    source.connect(gain);
+    source.connect(gain).connect(context.destination);
+    tracks[name] = { source, gain };
     source.start();
+    sync();
   }
+
   async function activate() {
     if (disposed || !enabled || pending) return;
     try {
       context ??= new AudioContext();
-      pending = Promise.all([context.resume(), source ? null : load()]);
+      pending = context.resume();
       await pending;
-      if (disposed) return;
+      if (disposed || !enabled) return;
+      // The street must remain usable even when the fountain is frozen or
+      // the water file is missing. Load the latter on thaw if necessary.
+      const needsWater = !winter;
+      const jobs = [load('street', streetUrl)];
+      if (needsWater) jobs.push(load('water', url));
+      await Promise.allSettled(jobs);
+      if (!needsWater && !winter && !disposed && enabled) {
+        await Promise.allSettled([load('water', url)]);
+      }
+      if (disposed || !enabled) return;
+      if (!tracks.street && (winter || !tracks.water)) throw new Error('No ambience');
       sync();
       onReady(true);
     } catch {
       if (!disposed) {
         enabled = false;
+        sync();
         onReady(false);
         onError();
       }
     } finally { pending = null; }
   }
+
   return {
-    sync, activate,
+    sync,
+    activate,
     setEnabled(value) {
       enabled = value;
       if (enabled) void activate();
       else sync();
     },
-    setDistance(value) {
-      if (Math.abs(value-distance) < .05) return;
-      distance = value;
+    setEnvironment(frozen, dark) {
+      winter = frozen;
+      night = dark;
       sync();
+      if (enabled && !winter && !tracks.water) void activate();
+    },
+    setListener(x, y, z) {
+      const next = Math.hypot(x, y, z);
+      const proximity = streetLevel(x, y, z);
+      if (Math.abs(next - distance) < .05 && Math.abs(proximity - street) < .005) return;
+      distance = next;
+      street = proximity;
+      if (enabled && active && getSpeed() > 0) sync();
     },
     setActive(value) {
       active = value;
@@ -60,14 +124,15 @@ export function createFountainAudio({volumes, getSpeed, onReady, onError, url}) 
       if (value && enabled && context?.state === 'suspended') void activate();
     },
     setVolume(channel, value) {
-      if (channel !== 'water') return;
-      volumes.water = Math.max(0, Math.min(100, value));
+      if (!Object.hasOwn(defaults, channel) || !Number.isFinite(value)) return;
+      volumes[channel] = clamp(value);
+      try { localStorage.setItem(storageKey, JSON.stringify(volumes)); } catch { /* Session only. */ }
       sync();
     },
     dispose() {
       disposed = true;
       controller.abort();
-      source?.stop();
+      for (const { source } of Object.values(tracks)) source.stop();
       void context?.close();
     },
   };

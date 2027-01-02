@@ -5,13 +5,13 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clampSpeed, DETENT, pointerDialDelta, speedAfterTurn } from './dialControl.js';
 import { resolveScene } from './semenovSeasons.js';
-import { createFountainAudio } from './fountainAudio.js';
+import { createFountainAudio, readFountainVolumes } from './fountainAudio.js';
 import { createGardenAudio, readGardenVolumes } from './gardenAudio.js';
 import { addGardenPaths } from './gardenPaths.js';
 import { createGardenRabbit } from './gardenRabbit.js';
 import { normalizeClipOrigin } from './modelTime.js';
 
-export function createItemViewer(host, { createFountain, waterUrl, label, onState, onProgress, onError, onAudioError }) {
+export function createItemViewer(host, { createFountain, waterUrl, streetUrl, label, onState, onProgress, onError, onAudioError }) {
   let disposed = false;
   let model;
   let fountain;
@@ -27,8 +27,8 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   let frame;
   let lastFrame = performance.now();
   let lastHover = 0;
-  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: !createFountain, audioReady: false, volumes: createFountain ? { water: 75 } : readGardenVolumes(), dragging: false, ready: false };
-  if (createFountain) Object.assign(state,{season:'auto',light:'auto',frozen:false});
+  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: false, audioReady: false, volumes: createFountain ? readFountainVolumes() : readGardenVolumes(), dragging: false, ready: false };
+  state.frozen = false;
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -112,9 +112,10 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   const makeAudio = createFountain ? createFountainAudio : createGardenAudio;
   const audio = makeAudio({
     url: waterUrl ?? `${import.meta.env.BASE_URL}items/semenov-fountain/water.mp3`,
+    streetUrl: streetUrl ?? `${import.meta.env.BASE_URL}items/semenov-fountain/street.mp3`,
     volumes: state.volumes,
     getTime: () => mixer?.time || 0,
-    getSpeed: () => state.frozen ? 0 : effectiveSpeed(),
+    getSpeed: effectiveSpeed,
     onReady: (ready) => {
       if (state.audioReady === ready) return;
       state.audioReady = ready;
@@ -134,28 +135,15 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   function refreshScene() {
     if (!fountain || disposed) return;
     const date = new Date();
-    const minute = Math.floor(date.getTime()/60000);
-    const changed = minute !== lastMinute;
-    lastMinute = minute;
+    lastMinute = Math.floor(date.getTime()/60000);
     fountain.seasons.clock(date.getHours(),date.getMinutes());
-    const {season,night} = resolveScene(state.season,state.light,date);
-    state.activeSeason = season;
-    state.activeLight = night ? 'night' : 'day';
-    state.localTime = date.toLocaleString('ru-RU', {
-      day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit',
-    });
+    const {season,night} = resolveScene(date);
     const small = camera.aspect < 1 || window.matchMedia('(pointer: coarse)').matches;
     const signature = [season,night,small,camera.aspect<1].join('/');
-    if (signature === previousScene) {
-      if (changed) emit();
-      return;
-    }
+    if (signature === previousScene) return;
     previousScene = signature;
     state.frozen = season === 'winter';
-    if (state.frozen && state.soundEnabled) {
-      state.soundEnabled = false;
-      audio.setEnabled(false);
-    }
+    audio.setEnvironment(state.frozen, night);
     sky.intensity = night ? .45 : 1.94;
     sky.color.setHex(night ? 0x9dbbf4 : 0xe2edff);
     sky.groundColor.setHex(season==='winter' ? 0xbfcade : 0x927c62);
@@ -167,7 +155,6 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     scene.environmentIntensity = night ? .074 : .36;
     fountain.seasons.apply(season,night,small,camera.aspect<1?-1:1);
     renderer.shadowMap.needsUpdate = true;
-    audio.sync();
     emit();
   }
   let waterPress = null;
@@ -272,6 +259,22 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     initialPosition.set(...preset.direction).normalize().multiplyScalar(preset.distance).add(initialTarget);
   }
 
+  const gardenCenter = new THREE.Vector3();
+  const gardenSize = new THREE.Vector3();
+  function frameGarden() {
+    // All four cameras frame the capsule, including on narrow screens.
+    const directions = [[.1, .15, 1], [.94, .36, .51], [-.97, .35, .38], [0, 1, .065]];
+    // Reserve room for the controls below the dial on short viewports.
+    const height = host.clientHeight || 1;
+    const visible = Math.max(.64, 1 - 120 / height);
+    const vertical = state.view === 3 ? gardenSize.z : gardenSize.y / visible;
+    const span = Math.max(vertical, gardenSize.x / camera.aspect);
+    const distance = span * .58 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    controls.maxDistance = Math.max(13, distance * 1.25);
+    initialTarget.copy(gardenCenter);
+    initialPosition.set(...directions[state.view]).normalize().multiplyScalar(distance).add(gardenCenter);
+  }
+
   function resize() {
     if (disposed) return;
     const { width, height } = host.getBoundingClientRect();
@@ -281,12 +284,15 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
         canvas.height !== Math.floor(height * renderer.getPixelRatio())) {
       renderer.setSize(width, height, false);
     }
-    const atHome = fountain && camera.position.distanceTo(initialPosition) < 0.001;
+    const atHome = state.ready && camera.position.distanceTo(initialPosition) < .001;
     camera.aspect = width / height;
     if (fountain) {
       frameFountain();
       refreshScene();
-      if (atHome) { camera.position.copy(initialPosition); controls.target.copy(initialTarget); }
+    } else if (model) frameGarden();
+    if (atHome) {
+      camera.position.copy(initialPosition);
+      controls.target.copy(initialTarget);
     }
     camera.updateProjectionMatrix();
   }
@@ -318,7 +324,6 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   }
 
   function pointerDown(event) {
-    if (event.pointerType === 'mouse') unlockAudio();
     if (drag || rabbitPress || event.button !== 0 || !event.isPrimary) return;
     const subject = pick(event);
     if (!subject) return;
@@ -409,18 +414,15 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   function orbitEnd() { orbiting = false; if (!drag) canvas.style.cursor = 'grab'; }
   controls.addEventListener('start', orbitStart);
   controls.addEventListener('end', orbitEnd);
-  function unlockAudio(event) {
-    if (event?.target instanceof Element && event.target.closest('[data-garden-sound]')) return;
-    if (state.ready && state.soundEnabled && !createFountain) void audio.activate();
-  }
-  document.addEventListener('pointerup', unlockAudio);
-  document.addEventListener('keydown', unlockAudio);
   canvas.addEventListener('pointerdown', pointerDown, true);
   canvas.addEventListener('pointermove', pointerMove, true);
   canvas.addEventListener('pointerup', endDrag, true);
   canvas.addEventListener('pointercancel', endDrag, true);
   canvas.addEventListener('lostpointercapture', endDrag);
-  const observer = new ResizeObserver(resize);
+  // A ResizeObserver runs after animation callbacks. Resizing the drawing
+  // buffer there can present an empty canvas until the next animation frame.
+  let resizePending = false;
+  const observer = new ResizeObserver(() => { resizePending = true; });
   observer.observe(host);
 
   function focusScene(event) {
@@ -508,6 +510,10 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
 
   function tick(now) {
     if (disposed) return;
+    if (resizePending) {
+      resizePending = false;
+      resize();
+    }
     const delta = Math.min((now - lastFrame) / 1000, 0.1);
     lastFrame = now;
     mixer?.update(delta);
@@ -529,7 +535,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
         camera.updateProjectionMatrix();
       }
       scene.fog.density = .015 * (1-THREE.MathUtils.smoothstep(distance,40,107));
-      audio.setDistance(distance);
+      audio.setListener(camera.position.x, camera.position.y, camera.position.z);
     }
     renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);
@@ -623,18 +629,17 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     mixer.update(0);
     scene.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(model);
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
+    bounds.getSize(gardenSize);
+    bounds.getCenter(gardenCenter);
     floor.position.y = bounds.min.y - 0.004;
-    initialTarget.copy(center);
-    const distance = Math.max(size.y, size.x / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(35 / 2))) * 1.16;
-    initialPosition.copy(center).add(new THREE.Vector3(0.10, 0.15, 1).normalize().multiplyScalar(distance));
+    frameGarden();
   }
 
   function setView(view) {
-    if (!fountain) return;
+    if (!state.ready || !Number.isInteger(view) || view < 0 || view >= (fountain ? 16 + streets.length : 4)) return;
     state.view = view;
-    frameFountain();
+    if (fountain) frameFountain();
+    else frameGarden();
     controls.enableDamping = false;
     controls.update();
     controls.enableDamping = true;
@@ -652,7 +657,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
           if (disposed) { fountain.dispose(); disposeModel(fountain.model); return; }
           model = fountain.model;
           scene.add(model);
-          // Only the water moves, and it casts no shadow.
+          // Dynamic particles and water do not cast shadows.
           renderer.shadowMap.autoUpdate = false;
           renderer.shadowMap.needsUpdate = true;
           floor.visible = false;
@@ -693,13 +698,6 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       }
     },
     setView,
-    setEnvironment(season,light) {
-      if (!fountain) return;
-      state.season=season;
-      state.light=light;
-      refreshScene();
-      emit();
-    },
     setPlaying(value) {
       state.playing = value;
       if (mixer) mixer.timeScale = effectiveSpeed();
@@ -711,21 +709,13 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       emit();
     },
     toggleSound() {
-      if (state.frozen) return;
-      if (!createFountain && state.soundEnabled && !state.audioReady) {
-        void audio.activate();
-        return;
-      }
       state.soundEnabled = !state.soundEnabled;
       audio.setEnabled(state.soundEnabled);
       emit();
     },
     resetView() {
       endDrag();
-      if (fountain) return setView(0);
-      camera.position.copy(initialPosition);
-      controls.target.copy(initialTarget);
-      controls.update();
+      setView(0);
     },
     dispose() {
       if (disposed) return;
@@ -736,8 +726,6 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       observer.disconnect();
       document.removeEventListener('visibilitychange', visibilityChanged);
       canvas.removeEventListener('webglcontextlost', contextLost);
-      document.removeEventListener('pointerup', unlockAudio);
-      document.removeEventListener('keydown', unlockAudio);
       canvas.removeEventListener('pointerdown', pointerDown, true);
       canvas.removeEventListener('pointermove', pointerMove, true);
       canvas.removeEventListener('pointerup', endDrag, true);

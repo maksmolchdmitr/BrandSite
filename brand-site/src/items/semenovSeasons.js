@@ -1,7 +1,8 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const seasons = ['winter','spring','summer','autumn'];
-export function resolveScene(season, light, date) {
+export function resolveScene(date) {
   // Approximate solar day at the pond's latitude, using the device's
   // wall clock. UTC arithmetic here only counts days without DST shifts.
   const year=date.getFullYear();
@@ -11,10 +12,7 @@ export function resolveScene(season, light, date) {
   const hour=date.getHours()+date.getMinutes()/60;
   const liveSeason=seasons[Math.floor((date.getMonth()+1)%12/3)];
   const night=Math.abs(hour-12)>halfDay;
-  return {
-    season: seasons.includes(season)?season:liveSeason,
-    night: light==='auto'?night:light==='night',
-  };
+  return { season: liveSeason, night };
 }
 
 // A single, locally generated particle field for snow, spring petals and leaves.
@@ -30,7 +28,7 @@ function drifting(time) {
     transparent:true,depthWrite:false,
     vertexShader:`
       uniform float time,flake,wind;
-      varying float phase;
+      varying float phase,coverage;
       void main(){
         float t=time*(.7+position.z*.6);
         phase=position.x*137.+t*2.;
@@ -39,17 +37,23 @@ function drifting(time) {
         p.x+=wind*(sin(phase*.33)+sin(t*.72+p.z))*.73;
         p.z+=.6*cos(phase*.62);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-        gl_PointSize=clamp((18.+flake*24.)/max(.01,gl_Position.w),1.,9.);
+        // Keep subpixel snow soft instead of snapping bright single pixels
+        // between frames. Fade both ends of the vertical wrap.
+        float size=(18.+flake*24.)/max(.01,gl_Position.w);
+        gl_PointSize=clamp(size,2.6,9.);
+        float edge=min(p.y-.27,15.27-p.y);
+        coverage=smoothstep(.0,.85,edge)*min(1.,size/gl_PointSize);
+        coverage*=smoothstep(.15,.9,gl_Position.w);
       }`,
     fragmentShader:`
       uniform vec3 shade;
       uniform float flake;
-      varying float phase;
+      varying float phase,coverage;
       void main(){
         vec2 p=gl_PointCoord-.5;
         p.x+=flake*.56*p.y*sin(phase);
-        float a=1.-smoothstep(.15,.5,length(p*vec2(1.+flake*.8,1.)));
-        gl_FragColor=vec4(shade*(.8+.2*sin(phase)),a*.83);
+        float a=1.-smoothstep(.04,.5,length(p*vec2(1.+flake*.8,1.)));
+        gl_FragColor=vec4(shade*(.8+.2*sin(phase)),a*coverage*.67);
         #include <colorspace_fragment>
       }`,
   });
@@ -185,7 +189,7 @@ export function createSeasons(model,water,sky,clock) {
 // Grow tapered forks from the actual endpoints of the six main boughs.
 // Sharing the geometry keeps a winter tree line to a single draw call.
 export function winterTwigs(tips) {
-  const vertices=[];
+  const forks=[];
   let seed=381;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   function fork(p,heading,length,depth) {
@@ -195,13 +199,11 @@ export function winterTwigs(tips) {
     const g=new T.CylinderGeometry(.026*length,.055*length,d.length(),4,1,true);
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));
     g.translate((p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2);
-    vertices.push(...g.toNonIndexed().attributes.position.array);
+    forks.push(g);
     if(depth>0) for(const a of [-1,0,1]) fork(q,heading+1.85*a+rand()-.5,length*.65,depth-1);
   }
   for(const a of [-1.7,-.31,1.43]) fork(new T.Vector3(),a,.29,3);
-  const geom=new T.BufferGeometry();
-  geom.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  geom.computeVertexNormals();
+  const geom=mergeGeometries(forks);
   const mesh=new T.InstancedMesh(geom,new T.MeshStandardMaterial({color:0x493729}),tips.length);
   const obj=new T.Object3D();
   tips.forEach(([x,y,z,r,a,clipped],i)=>{
@@ -233,7 +235,7 @@ export function lanternPools(lamps) {
       }`,
   });
   const mesh=new T.InstancedMesh(new T.PlaneGeometry(8,8),mat,lamps.length);
-  lamps.forEach(([x,z],i)=>mesh.setMatrixAt(i,new T.Matrix4().makeRotationX(-Math.PI/2).setPosition(x,1.362,z)));
+  lamps.forEach(([x,z],i)=>mesh.setMatrixAt(i,new T.Matrix4().makeRotationX(-Math.PI/2).setPosition(x,1.39,z)));
   mesh.name='Lantern light';
   mesh.visible=false;
   return mesh;

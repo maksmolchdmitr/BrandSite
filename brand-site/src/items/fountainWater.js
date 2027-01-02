@@ -37,7 +37,7 @@ const pondShader = {
       vec2 span = fwidth(p);
       float fine = 1.-smoothstep(1.2,5.,dot(span,vec2(21.,73.)));
       float medium = 1.-smoothstep(1.6,6.,dot(span,vec2(24.,39.)));
-      float w1 = sin(12.*p.y+4.*p.x+t*1.6+sin(p.x*5.+t));
+      float w1 = sin(12.*p.y+4.*p.x+t*1.6+sin(p.x*5.+t))*(1.-smoothstep(2.,7.,dot(span,vec2(4.,12.))));
       float w2 = sin(24.*p.x-39.*p.y-t*2.1+1.23*w1)*medium;
       float w3 = sin(73.*p.y+21.*p.x+t*2.8+w1+w2)*fine;
       float ripple = sin(41.*d-6.*t+w2*.3)*exp(-abs(d-1.6)*2.);
@@ -47,7 +47,8 @@ const pondShader = {
       float ringDist=distance(p,tap.xy)-age*2.7;
       float wave=exp(-abs(ringDist)*2.1)*cos(ringDist*16.)*(1.-smoothstep(.4,3.8,age));
       slope+=vec2(wave, -wave);
-      vec4 reflected = texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.004,.012));
+      vec4 reflected = vec4(0.);
+      if(ice<.5) reflected=texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.004,.012));
       vec3 deep = vec3(.019,.028,.012);
       vec3 sky = vec3(.19,.25,.27);
       float facing = abs(normalize(cameraPosition - vec3(p.x,0.,-p.y)*.39).y);
@@ -74,7 +75,7 @@ const pondShader = {
       if(ice>.5) {
         float grain=mix(.5,noise(floor(p*48.)),fine);
         float patchiness=smoothstep(-.4,.74,sin(p.x*.62+cos(p.y))+sin(p.y*.93)+grain*.51);
-        col=mix(vec3(.25,.42,.49),vec3(.8,.87,.96),.54*patchiness+grain*.19)+reflected.rgb*.12;
+        col=mix(vec3(.25,.42,.49),vec3(.8,.87,.96),.54*patchiness+grain*.19)+vec3(.025,.034,.045);
         col*=mix(vec3(1.),vec3(.077,.13,.24),night);
         col+=vec3(.24,.56,.83)*max(wave,0.);
       }
@@ -100,6 +101,15 @@ export function createWater(model, bowls, floats, rand) {
   pond.rotation.x = -Math.PI/2;
   model.add(pond);
   const { time, sources, night, ice, tap, show } = pond.material.uniforms;
+  // Snow-covered ice is opaque. Avoid rendering an entire second moving
+  // scene behind the ice (including snow and subpixel winter branches).
+  const reflect = pond.onBeforeRender;
+  pond.onBeforeRender = function (...args) {
+    if (!ice.value) reflect.apply(this,args);
+  };
+  const reflection = pond.getRenderTarget().texture;
+  reflection.generateMipmaps = true;
+  reflection.minFilter = T.LinearMipmapLinearFilter;
   sources.value = floats.map(([x,z]) => new T.Vector2(x,-z));
   const basin = new T.ShaderMaterial({
     uniforms: { time },
@@ -115,7 +125,7 @@ export function createWater(model, bowls, floats, rand) {
       void main() {
         float r = length(p);
         float w = sin(r*54.-time*6.+sin(p.x*24.+time)+sin(p.y*35.-time*2.));
-        float n = sin(p.y*112.+p.x*35.+time*3.+w*3.);
+        float n = sin(p.y*112.+p.x*35.+time*3.+w*3.)*(1.-smoothstep(1.5,5.,dot(fwidth(p),vec2(35.,112.))));
         vec3 c = vec3(.11,.145,.12);
         c *= .92 + .16*w + .11*n;
         c += vec3(.18,.24,.25)*smoothstep(1.59,2.,w+n);

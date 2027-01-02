@@ -183,7 +183,13 @@ export function createFountain(maps = {}) {
         vec3 cloud=mix(color,vec3(.69,.75,.81),.36);
         vec3 horizon=mix(vec3(.64,.72,.78),cloud,smoothstep(.0,.19,h));
         vec3 backdrop=mix(vec3(.009,.02,.025),vec3(.056,.097,.109),1.+n.y);
-        float stars=step(.9988,fract(sin(dot(floor(n.xz*450.),vec2(13.7,51.13)))*4651.7))*smoothstep(.07,.53,h);
+        // Integrate small stars over the pixel footprint during camera pans.
+        vec2 cell=n.xz*68.;
+        float seed=fract(sin(dot(floor(cell),vec2(13.7,51.13)))*4651.7);
+        float footprint=max(.052,length(fwidth(cell)));
+        float spot=length(fract(cell)-.5);
+        float stars=step(.946,seed)*smoothstep(.1,.55,h)
+          *(1.-smoothstep(.0,min(.5,footprint*1.35),spot))*pow(.052/footprint,2.);
         horizon=mix(horizon,horizon*vec3(.014,.028,.072)+stars*.8,night);
         gl_FragColor=vec4(mix(backdrop,horizon,smoothstep(-.38,-.045,n.y)),1.);
         #include <colorspace_fragment>

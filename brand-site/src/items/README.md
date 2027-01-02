@@ -12,7 +12,9 @@ exported local axis after mixer updates, independently of the baked scene clip.
 
 The model contains real skinned leaf animation and a four-second scene loop.
 Sampler timestamps are normalised once per shared array, preserving synchronisation.
-Sound is enabled by default. If autoplay is blocked, the first interaction unlocks audio. Quiet rain, drops and leaf
+Both exhibits use the same controls for help, reset, fullscreen, pause,
+camera selection and sound. The garden has four camera angles. Sound starts
+off in both exhibits and needs a click. Quiet rain, drops and leaf
 rustle follow the playback rate; dial detents generate brief filtered clicks.
 Explicit mute is respected on later dial gestures. Pause/zero speed stop ambient
 sources, hidden tabs suspend playback, and navigation disposes GPU/audio resources.
@@ -53,10 +55,11 @@ ratios the viewer adjusts the field of view while keeping the camera position.
 Street imagery was used for visual comparison only. Camera poses, tree
 locations and architectural details are estimates from several dates.
 
-The sound button is off by default. Hold it or press Down Arrow for level
-control. The water loop is generated ambience from Sound, high-pass filtered,
-levelled and crossfaded over two seconds. It starts only on request, follows
-the distance from the fountain, and pauses with the water or a hidden page.
+Hold the sound button or press Down Arrow to open the mixer. Both ambience
+loops were generated with Sound, high-pass filtered, levelled and crossfaded.
+The street loop is a 46-second stereo reconstruction. It gets quieter at
+night and away from the roads. Water follows distance from the fountain.
+Only the street loads in winter. Both pause with playback or a hidden tab.
 
 The geometry in `semenovFountain.js` and `semenovPond.js` is generated locally.
 The view from above follows the [regional press service photograph](https://ih.gipernn.ru/hvoerwt97tda8_iddx9i_w-1200_wm-0.jpeg)
@@ -125,12 +128,12 @@ OpenStreetMap ways 114688967, 1300871729, 137845158, 137845202, 137845200,
 simplifies rear elevations, street connections and areas outside the camera
 coverage. Tree placement and street furniture are approximate.
 
-Summer daylight is the comparison baseline. Use the two independent controls
-to change season or light. Winter hides the pontoons and jets, stops water
+Summer daylight is the comparison baseline. Season and light follow the clock
+automatically. Winter hides the pontoons and jets, stops water
 audio, removes foliage and adds branches, frost, ice and snowfall. Lighting,
 snow, petals and leaf colours are artistic seasonal variants. Tap open water
 away from the bowls to see a fish jump. Three quick taps start a light show.
-Both controls start in Auto. The hall clock and date display follow local
+The hall clock and scene follow local
 device time, including after a background tab resumes. The month selects
 the season. Day length is estimated from the calendar date and latitude
 of Semyonov with noon at 12:00 on the device. Weather density and drift adapt

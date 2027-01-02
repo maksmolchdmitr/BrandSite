@@ -160,9 +160,9 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
       const y = top-i*.192, z = s*(14.74-i*.752);
       box(gap,mid,y-.125,z,width,.18,.72);
       if (i===4) fascia(left,z-s*.33,right,z-s*.33,.064,y-.045);
-      box(board,mid,y-.029,z,width+.06,.058,.768);
+      box(board,mid,y-.024,z,width+.06,.058,.768);
       box(iron,mid,y-.065,z-s*.376,width,.026,.02);
-      box(gap,mid,y+.002,z+s*.359,width,.006,.047);
+      box(gap,mid,y+.013,z+s*.359,width,.006,.047);
     }
     rail(-32.7,s*15.19,left,s*15.19);
     rail(right,s*15.19,32.7,s*15.19);

@@ -60,8 +60,11 @@ export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iro
     for(let i=1;i<points.length;i++) {
       const [x,z]=points[i-1],[u,v]=points[i];
       const length=Math.hypot(u-x,v-z);
-      box(bricks,(x+u)/2,ground-.047+j*.003,(z+v)/2,2.38,.096,length+.26,Math.atan2(u-x,v-z));
-      if(i<points.length-1) disk(bricks,u,ground-.047+j*.003,v,1.19,.095,24);
+      // Keep joins clear of the lawn and the circular walkway. Alternate
+      // adjoining slabs by a few millimetres to avoid coincident faces.
+      const level=ground+.012+j*.011+(i%2)*.005;
+      box(bricks,(x+u)/2,level-.048,(z+v)/2,2.38,.096,length+.26,Math.atan2(u-x,v-z));
+      if(i<points.length-1) disk(bricks,u,level-.058,v,1.19,.095,24);
     }
   }
   // Unwrap along the circumference so the brick courses follow the walk.
@@ -69,7 +72,7 @@ export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iro
   for(let i=0;i<circle.attributes.uv.count;i++) {
     circle.attributes.uv.setXY(i,32*(i%145)/144,i<145?0:1.78);
   }
-  add(finish('Circular paving',0xa5abbf),circle,cx,ground+.017,cz,0,-PI/2);
+  add(finish('Circular paving',0xa5abbf),circle,cx,ground+.056,cz,0,-PI/2);
   // A low border of perennials around the curved walk.
   for(let i=0;i<148;i++) {
     const a=2*PI*i/148, r=ring-2.34+rand()*.32;
@@ -91,7 +94,7 @@ export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iro
       const pos=(u,y,v)=>[cx+sin(a)*(r+v)+u*cos(a),ground+y,cz+cos(a)*(r+v)-u*sin(a)];
       for(let j=-2;j<=2;j++) box(seat,...pos(0,.485,j*.1),2.26,.066,.094,a);
       for(const s of [-1,1]) {
-        for(const k of [-1,1]) line(iron,[pos(s*.81,.01,k*.24),pos(s*.81,.17,k*.135),
+        for(const k of [-1,1]) line(iron,[pos(s*.81,.05,k*.24),pos(s*.81,.17,k*.135),
           pos(s*.81,.36,k*.19),pos(s*.81,.45,k*.226)],.032,8);
         box(iron,...pos(s*.81,.42,0),.052,.074,.51,a);
       }
@@ -100,7 +103,7 @@ export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iro
       box(dirt,...pos(1.37,.635,0),.298,.012,.298,a);
       for(const k of [-1,1]) {
         box(iron,...pos(1.37+.2*k,.34,0),.03,.674,.033,a);
-        box(iron,...pos(1.37+.2*k,.021,0),.048,.042,.41,a);
+        box(iron,...pos(1.37+.2*k,.064,0),.048,.042,.41,a);
         line(iron,[pos(.81*k,.41,.135),pos(.81*k,.22,.025),pos(.81*k,.28,-.056),pos(.81*k,.34,.002)],.016,6);
       }
     }
