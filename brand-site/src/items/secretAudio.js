@@ -96,12 +96,16 @@ export function createSecretAudio(context) {
   bus.gain.value=0;
   bus.connect(context.destination);
   const voices=new Set(), cache=new Map();
-  let active=false, mode, last=-1, lastCue=-1;
+  let active=false;
+  // Cue phases belong to individual animations, even when two locations
+  // use the same sound. Expired events can be garbage-collected.
+  let phases=new WeakMap();
+  const lastCue=new Map();
   function stop(){
     for(const source of voices) source.stop(context.currentTime+.035);
     voices.clear();
-    mode=undefined;
-    last=-1;
+    phases=new WeakMap();
+    lastCue.clear();
   }
   function sync(volume) {
     active=volume>0;
@@ -109,7 +113,7 @@ export function createSecretAudio(context) {
     if(!active) stop();
   }
   function play(name,variation=0) {
-    if(!active || voices.size>=8 || context.currentTime-lastCue<.028) return;
+    if(!active || voices.size>=20 || context.currentTime-(lastCue.get(name) ?? -1)<.028) return;
     if(!cache.has(name)) {
       const rate=Math.min(32000,context.sampleRate);
       const data=makeEffect(name,rate);
@@ -124,16 +128,11 @@ export function createSecretAudio(context) {
     voices.add(source);
     source.onended=()=>{ voices.delete(source); source.disconnect(); };
     source.start();
-    lastCue=context.currentTime;
+    lastCue.set(name,context.currentTime);
   }
-  function update(name,t) {
+  function update(name,t,event) {
     if(!active) return;
-    if(name!==mode || t<last) {
-      if(mode) stop();
-      mode=name;
-      last=-1;
-    }
-    if(!name) return;
+    const last=phases.get(event) ?? -1;
     if(name==='fireworks') {
       // The four shells are staggered by .27 turns in the particle shader.
       for(let i=0;i<4;i++) {
@@ -141,7 +140,7 @@ export function createSecretAudio(context) {
         if(last<0 ? i===0 : phase(t)>phase(last)) play(name,(i-1.5)*.069);
       }
     } else if(last<0 || Math.floor(t/repeats[name])>Math.floor(last/repeats[name])) play(name);
-    last=t;
+    phases.set(event,t);
   }
   return {sync,play,update,dispose(){stop();bus.disconnect();cache.clear();}};
 }

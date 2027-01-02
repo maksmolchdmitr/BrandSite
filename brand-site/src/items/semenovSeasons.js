@@ -132,6 +132,7 @@ export function createSeasons(model,water,sky,clock) {
   let winter=false,lastTap=-10,count=0,flight=-10;
   const launch=new T.Vector3();
   function apply(season,night,small,wind) {
+    const wasFrozen=winter;
     winter=season==='winter';
     snow.value=water.ice.value=winter?1:0;
     sky.material.uniforms.night.value=water.night.value=night?1:0;
@@ -161,11 +162,14 @@ export function createSeasons(model,water,sky,clock) {
     u.flake.value=winter?0:1;
     u.shade.value.setHex(winter?0xeaf5ff:season==='spring'?0xffd7de:0xdb751d);
     weather.geometry.setDrawRange(0,(winter?3600:season==='spring'?470:630)*(small?.5:1));
-    secrets.clear();
-    fish.visible=false;
-    flight=lastTap=-10;
-    count=0;
-    water.show.value=water.tap.value.z=-30;
+    // A resize or a change of light must not reset ongoing animations.
+    if(wasFrozen!==winter) {
+      secrets.cancel(winter?'ducks':'snowman');
+      fish.visible=false;
+      flight=lastTap=-10;
+      count=0;
+      water.show.value=water.tap.value.z=-30;
+    }
   }
   const lawn=get('Park grass').material.color.clone();
   function touch(raycaster,coarse,splash) {
@@ -181,7 +185,7 @@ export function createSeasons(model,water,sky,clock) {
     if(Math.abs(p.x)>27 || Math.abs(p.z)>10) return;
     const nearBowl=Math.hypot(p.x,p.z)<(coarse?3.5:2.6);
     water.tap.value.set(p.x,-p.z,t);
-    if(!winter && !nearBowl) {
+    if(!winter && !nearBowl && t-flight>=.98) {
       launch.copy(p);
       flight=t;
     }

@@ -1,8 +1,10 @@
 import * as T from 'three';
 
 const {sin,cos,PI}=Math;
-const places=new Map([[6,'bird'],[11,'bird'],[7,'flutter'],[12,'flutter'],
-  [16,'spoons'],[17,'engine'],[20,'cat'],[21,'planes'],[22,'spoons'],[23,'flutter']]);
+const places=[
+  ['bird',6,11], ['flutter',7,12], ['flutter',23], ['spoons',16], ['spoons',22],
+  ['engine',17], ['cat',20], ['planes',21],
+];
 
 // Only a deliberate double tap in a local view reveals these props.
 // Keep the survey model, normal lighting and street sounds unchanged.
@@ -28,13 +30,19 @@ export function townSecrets(banks) {
     parent.add(o);
     return o;
   }
-  const props={};
-  for(const name of new Set(places.values())) {
-    props[name]=group(root);
-    props[name].name=name;
+  // Alternate views of the same spot share a prop. Distinct locations
+  // have separate transforms even when their props look alike.
+  const byView=new Map();
+  for(const [name,id,...aliases] of places) {
+    const obj=group(root);
+    obj.name=name;
+    obj.visible=false;
+    const site={id,name,obj};
+    byView.set(id,site);
+    for(const alias of aliases) byView.set(alias,site);
   }
+  const bird=byView.get(6).obj, engine=byView.get(17).obj, cat=byView.get(20).obj;
   // Firebird over the portico. Articulate each wing at its shoulder.
-  const {bird,cat,engine}=props;
   part(bird,fire,0,0,0,.52,.62,1);
   part(bird,gold,0,.44,.69,.43);
   part(bird,fire,0,.35,1.14,.19,.12,.32);
@@ -48,8 +56,8 @@ export function townSecrets(banks) {
     for(let j=1;j<=3;j++) part(bird,j%2?gold:fire,s*.21*j,-.23,-1.68,.16,.13,1.51).rotation.y=-s*j*.15;
     return wing;
   });
-  const butterflies=Array.from({length:24},(_,i)=>{
-    const moth=group(props.flutter);
+  const makeButterflies=parent=>Array.from({length:24},(_,i)=>{
+    const moth=group(parent);
     part(moth,dark,0,0,0,.053,.17,.047);
     const wings=[-1,1].map(s=>{
       const wing=group(moth);
@@ -66,7 +74,7 @@ export function townSecrets(banks) {
     0,0,1.4, -1,.27,-1, -.09,0,-.8, 0,0,1.4, -.09,0,-.8, 0,-.37,-.91,
     0,0,1.4, 0,-.37,-.91, .09,0,-.8, 0,0,1.4, .09,0,-.8, 1,.27,-1
   ],3));
-  const planes=[white,blue,gold,white,fire].map(m=>part(props.planes,m,0,0,0,1,1,1,paper));
+  const planes=[white,blue,gold,white,fire].map(m=>part(byView.get(21).obj,m,0,0,0,1,1,1,paper));
   // A ginger cat peeks over the workshop roof and waves.
   part(cat,orange,0,0,0,.89,.73,.68);
   for(const s of [-1,1]){
@@ -98,8 +106,8 @@ export function townSecrets(banks) {
   }
   for(let i=0;i<8;i++) block(white,0,1.98,-2.16+i*.31,.81,.061,.079);
 
-  const spoons=[-1,1].map(s=>{
-    const spoon=group(props.spoons);
+  const makeSpoons=parent=>[-1,1].map(s=>{
+    const spoon=group(parent);
     part(spoon,gold,0,0,0,.13,2.25,.14);
     part(spoon,dark,0,1.73,0,.72,1.06,.22);
     part(spoon,red,0,1.73,.19,.58,.93,.066);
@@ -112,59 +120,72 @@ export function townSecrets(banks) {
     return spoon;
   });
 
-  let view,age=0,last;
+  for(const site of new Set(byView.values())) {
+    if(site.name==='flutter') site.butterflies=makeButterflies(site.obj);
+    if(site.name==='spoons') site.spoons=makeSpoons(site.obj);
+  }
+  const active=new Map();
+  let last;
   function tap(id,e) {
-    if(!places.has(id)) return false;
+    const site=byView.get(id);
+    if(!site) return false;
     const pair=last?.id===id && e.timeStamp-last.t<540 && Math.hypot(last.x-e.clientX,last.y-e.clientY)<32;
     last=pair?null:{id,x:e.clientX,y:e.clientY,t:e.timeStamp};
-    if(pair) {view=id;age=0;}
+    if(pair && !active.has(site)) active.set(site,{age:0});
     return true;
   }
   const eye=new T.Vector3();
-  function update(id,dt,camera) {
-    age+=dt;
-    if(id!==view || age>=10) view=undefined;
-    root.visible=view!==undefined;
-    if(!root.visible) return;
-    const name=places.get(view);
-    for(const p of root.children) p.visible=p.name===name;
-    const t=age, fade=Math.min(1,t*3,(10-t)*2);
-    root.scale.setScalar(fade);
+  function update(dt,camera,sound) {
+    if(!active.size) return;
     banks.worldToLocal(eye.copy(camera.position));
-    const face=()=>{root.rotation.y=Math.atan2(eye.x-root.position.x,eye.z-root.position.z);};
-    root.rotation.y=0;
+    for(const [site,event] of active) {
+      event.age+=dt;
+      if(event.age>=10) {
+        site.obj.visible=false;
+        active.delete(site);
+        continue;
+      }
+      site.obj.visible=true;
+      animate(site,event.age,camera);
+      sound?.(site.name,event.age,event);
+    }
+    root.visible=active.size>0;
+  }
+  function animate({name,id,obj,butterflies,spoons},t,camera) {
+    obj.scale.setScalar(Math.min(1,t*3,(10-t)*2));
+    const face=()=>{obj.rotation.y=Math.atan2(eye.x-obj.position.x,eye.z-obj.position.z);};
     if(name==='bird') {
-      root.position.set(18+7*sin(t*1.1),10+1.6*sin(t*2.2),87+cos(t*1.1));
+      obj.position.set(18+7*sin(t*1.1),10+1.6*sin(t*2.2),87+cos(t*1.1));
       face();
       bird.rotation.z=.31*cos(t*1.1);
       wings[0].rotation.z=.62*sin(t*8);
       wings[1].rotation.z=-wings[0].rotation.z;
     } else if(name==='cat') {
-      root.position.set(4.44,6.69+.54*Math.min(1,t)+.12*sin(2*t),-43.7);
+      obj.position.set(4.44,6.69+.54*Math.min(1,t)+.12*sin(2*t),-43.7);
       face();
       paw.position.y=.23+.38*sin(7*t);
       paw.rotation.z=.56*sin(7*t);
       cat.rotation.z=.09*cos(2*t);
     } else if(name==='engine') {
-      root.position.set(-39,1.14,-54+17*Math.sin(PI*t/10)**2);
+      obj.position.set(-39,1.14,-54+17*Math.sin(PI*t/10)**2);
       beacon.material=sin(9*t)>0?blue:white;
     } else if(name==='spoons') {
-      if(id===16) root.position.set(111,8,1.4);
-      else root.position.set(94,6.6,-29);
+      if(id===16) obj.position.set(111,8,1.4);
+      else obj.position.set(94,6.6,-29);
       face();
       const swing=.16+.43*(.5+.5*cos(t*7));
       spoons[0].rotation.z=-swing;
       spoons[1].rotation.z=swing;
     } else if(name==='planes') {
-      root.position.set(-76,6,19);
+      obj.position.set(-76,6,19);
       planes.forEach((plane,i)=>{
         const a=t*.95+i*1.26;
         plane.position.set(10*sin(a),1.14*sin(a*2),4*cos(a));
         plane.rotation.set(-.19*cos(a*2),Math.atan2(10*cos(a),-4*sin(a)),.52,'YXZ');
       });
     } else {
-      if(id===23) root.position.set(-47,3.12,25);
-      else root.position.set(-20.72,3.12,50.22);
+      if(id===23) obj.position.set(-47,3.12,25);
+      else obj.position.set(-20.72,3.12,50.22);
       butterflies.forEach(({moth,wings},i)=>{
         const a=i*2.4+t*(.57+i*.025), r=id===23?2+i%3:4+i%6;
         moth.position.set(r*cos(a),1.27*sin(a*3)+.29*sin(4*t+i),r*sin(a));
@@ -174,7 +195,6 @@ export function townSecrets(banks) {
         wings[1].rotation.y=-wings[0].rotation.y;
       });
     }
-    return {name,age};
   }
   return {tap,update};
 }

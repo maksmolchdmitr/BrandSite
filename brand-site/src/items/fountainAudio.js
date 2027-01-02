@@ -100,7 +100,7 @@ export function createFountainAudio({ volumes, getSpeed, onReady, onError, url, 
   }
 
   return {
-    effect: (name,t)=>effects?.update(name,t),
+    effect: (name,t,event)=>effects?.update(name,t,event),
     splash: ()=>effects?.play(winter?'ice':'splash'),
     sync,
     activate,

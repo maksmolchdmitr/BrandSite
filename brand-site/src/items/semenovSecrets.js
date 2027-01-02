@@ -108,6 +108,7 @@ export function createSecrets(model, water, sky) {
   });
 
   // One soft instanced light per spark, stable down to its last frame.
+  const perDrawing=216;
   const sparks = new T.InstancedMesh(new T.PlaneGeometry(),new T.ShaderMaterial({
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:`
@@ -127,45 +128,76 @@ export function createSecrets(model, water, sky) {
         float d=length(offset);
         gl_FragColor=vec4(hue,1.-smoothstep(.01,.5,d));
       }`,
-  }),216);
+  }),3*perDrawing);
   sparks.name='Light drawings';
   sparks.frustumCulled=false;
   root.add(sparks);
   const transform=new T.Matrix4(), tint=new T.Color();
   const palette=[0xffbf48,0xff5588,0x4effe3,0x8e99ff];
-  const anchor=new T.Vector3(), eye=new T.Vector3();
-  let effect, started=0, timed, since=0;
+  const eye=new T.Vector3();
+  // One running instance per effect. The clock and a tap can share an
+  // instance without restarting its phase or playing two identical cues.
+  const active=new Map();
+  let timed;
+  function start(name) {
+    const event={start:water.time.value, until:0};
+    active.set(name,event);
+    return event;
+  }
   function clock(h,m) {
-    const next=events.get(60*h+m);
-    if(next!==timed) since=water.time.value;
-    timed=next;
+    timed=events.get(60*h+m);
+    if(timed && !active.has(timed)) start(timed);
     sky.material.uniforms.aurora.value=timed==='aurora'?1:0;
   }
   function trigger(name,point) {
-    effect=name;
-    started=water.time.value;
-    anchor.copy(point);
-    anchor.x=T.MathUtils.clamp(anchor.x,-21,21);
-    anchor.z=T.MathUtils.clamp(anchor.z,-9,9);
+    const t=water.time.value;
+    const running=active.get(name);
+    if(running?.until>t) return;
+    const event=running && name===timed ? running : start(name);
+    event.until=t+10;
+    if(name==='ducks' || name==='snowman') {
+      event.anchor=point.clone();
+      event.anchor.x=T.MathUtils.clamp(point.x,-21,21);
+      event.anchor.z=T.MathUtils.clamp(point.z,-9,9);
+    }
   }
   function update(camera,sound) {
     const t=water.time.value;
-    const age=t-started;
-    if(age>=10) effect=undefined;
-    const mode=effect || timed;
-    const elapsed=effect?age:t-since;
-    sound?.(mode,elapsed);
-    root.visible=!!mode && mode!=='aurora';
-    if(!root.visible) return;
-    if(camera) model.worldToLocal(eye.copy(camera.position));
+    if(camera && active.size) model.worldToLocal(eye.copy(camera.position));
     const yaw=Math.atan2(eye.x,eye.z);
-    const fade=effect ? Math.min(1,age*3,(10-age)*2) : 1;
-    parade.visible=mode==='ducks';
-    frosty.visible=mode==='snowman';
-    visitor.visible=mode==='visitor';
-    regatta.visible=mode==='regatta';
-    sparks.visible=['heart','fireworks','fireflies'].includes(mode);
-    if(parade.visible) {
+    sparks.count=0;
+    for(const [name,event] of active) {
+      if(name!==timed && t>=event.until) {
+        active.delete(name);
+        continue;
+      }
+      const elapsed=t-event.start;
+      sound?.(name,elapsed,event);
+      const fade=name===timed ? 1 : Math.min(1,elapsed*3,(event.until-t)*2);
+      if(name==='ducks' || name==='snowman') {
+        animateAtAnchor(name,event.anchor,elapsed,t,yaw,fade);
+      } else if(name==='visitor') {
+        animateVisitor(elapsed,t,yaw);
+      } else if(name==='regatta') {
+        animateBoats(elapsed,t);
+      } else if(name!=='aurora') {
+        draw(name,elapsed,t,fade);
+      }
+    }
+    parade.visible=active.has('ducks');
+    frosty.visible=active.has('snowman');
+    visitor.visible=active.has('visitor');
+    regatta.visible=active.has('regatta');
+    sparks.visible=sparks.count>0;
+    if(sparks.visible) {
+      sparks.rotation.y=yaw;
+      sparks.instanceMatrix.needsUpdate=true;
+      sparks.instanceColor.needsUpdate=true;
+    }
+    root.visible=parade.visible || frosty.visible || visitor.visible || regatta.visible || sparks.visible;
+  }
+  function animateAtAnchor(name,anchor,elapsed,t,yaw,fade) {
+    if(name==='ducks') {
       parade.position.copy(anchor);
       parade.rotation.y=yaw;
       birds.forEach((bird,i)=>{
@@ -174,32 +206,34 @@ export function createSecrets(model, water, sky) {
         bird.rotation.set(0,Math.atan2(1.25*sin(a),3.9*cos(a)),.11*sin(t*4+i));
         bird.scale.setScalar(fade*(i?.56:1));
       });
-    }
-    if(frosty.visible) {
+    } else {
       frosty.position.copy(anchor);
       frosty.rotation.y=Math.atan2(eye.x-anchor.x,eye.z-anchor.z)+.23*sin(2*t);
       frosty.scale.setScalar(fade);
       arms[0].rotation.z=.76+.54*sin(6*t);
       arms[1].rotation.z=-1.24;
     }
-    if(visitor.visible) {
-      visitor.rotation.y=yaw;
-      const h=4.2+.49*sin(t*1.6);
-      visitor.position.set(4.5*sin(yaw)+3*cos(yaw),0,4.5*cos(yaw)-3*sin(yaw));
-      ship.position.y=h;
-      ship.rotation.y=1.6*t;
-      beam.position.y=h/2;
-      beam.scale.y=h;
-      passenger.position.y=.12+(h-1.42)*(.5-.5*cos(elapsed*1.43));
-      passenger.rotation.y=elapsed*3;
-    }
-    if(regatta.visible) boats.forEach((boat,i)=>{
+  }
+  function animateVisitor(elapsed,t,yaw) {
+    visitor.rotation.y=yaw;
+    const h=4.2+.49*sin(t*1.6);
+    visitor.position.set(4.5*sin(yaw)+3*cos(yaw),0,4.5*cos(yaw)-3*sin(yaw));
+    ship.position.y=h;
+    ship.rotation.y=1.6*t;
+    beam.position.y=h/2;
+    beam.scale.y=h;
+    passenger.position.y=.12+(h-1.42)*(.5-.5*cos(elapsed*1.43));
+    passenger.rotation.y=elapsed*3;
+  }
+  function animateBoats(elapsed,t) {
+    boats.forEach((boat,i)=>{
       const a=elapsed*.25-i*.34;
       boat.position.set(9*sin(a),.066+.03*sin(5*t+i),8*cos(a));
       boat.rotation.set(.16*sin(t*2+i),a,.09*cos(t*3+i));
     });
-    if(!sparks.visible) return;
-    for(let i=0;i<sparks.count;i++) {
+  }
+  function draw(mode,elapsed,t,fade) {
+    for(let i=0;i<perDrawing;i++) {
       const a=i*2.399963, r=Math.sqrt((i%54)/54), k=Math.floor(i/54);
       let x,y,z,size,color;
       if(mode==='fireworks') {
@@ -211,7 +245,7 @@ export function createSecrets(model, water, sky) {
         size=.34*Math.sin(PI*u)**.55;
         color=palette[k];
       } else if(mode==='heart') {
-        const b=tau*i/sparks.count;
+        const b=tau*i/perDrawing;
         const pulse=1+.09*sin(t*4);
         x=3.1*sin(b)**3*pulse;
         y=3.72+.18*(13*cos(b)-5*cos(2*b)-2*cos(3*b)-cos(4*b))*pulse;
@@ -226,13 +260,11 @@ export function createSecrets(model, water, sky) {
         size=.19+.12*sin(2*t+a);
         color=i%3?0xffdc58:0x72ff9a;
       }
-      sparks.setMatrixAt(i,transform.makeScale(size*fade,size*fade,size*fade).setPosition(x,y,z));
-      sparks.setColorAt(i,tint.setHex(color));
+      sparks.setMatrixAt(sparks.count,transform.makeScale(size*fade,size*fade,size*fade).setPosition(x,y,z));
+      sparks.setColorAt(sparks.count,tint.setHex(color));
+      sparks.count++;
     }
-    sparks.rotation.y=yaw;
-    sparks.instanceMatrix.needsUpdate=true;
-    sparks.instanceColor.needsUpdate=true;
   }
   root.visible=false;
-  return {clock,trigger,update,clear(){effect=undefined;}};
+  return {clock,trigger,update,cancel(name){active.delete(name);}};
 }

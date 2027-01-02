@@ -40,13 +40,18 @@ test('local gestures only reveal the matching scene, pause and expire',()=>{
   const town=new Group(), camera=new PerspectiveCamera();
   const secrets=townSecrets(town);
   const tap=(i,t)=>secrets.tap(i,{timeStamp:t,clientX:21,clientY:32});
+  const update=dt=>{
+    const cues=[];
+    secrets.update(dt,camera,(name,age)=>cues.push({name,age}));
+    return cues;
+  };
   for(const [i,name] of [[6,'bird'],[7,'flutter'],[16,'spoons'],[17,'engine'],[20,'cat'],[21,'planes']]){
     tap(i,10);
-    assert.equal(secrets.update(i,.1,camera),undefined);
+    assert.deepEqual(update(.1),[]);
     tap(i,140);
-    assert.equal(secrets.update(i,1,camera).name,name);
-    assert.equal(secrets.update(i,0,camera).age,1);
-    assert.equal(secrets.update(i,10,camera),undefined);
+    assert.deepEqual(update(1),[{name,age:1}]);
+    assert.deepEqual(update(0),[{name,age:1}]);
+    assert.deepEqual(update(10),[]);
   }
   assert.equal(tap(0,300),false);
   assert.equal(town.children[0].visible,false);
@@ -70,7 +75,8 @@ test('firework cues use particle phases and cancel on mute without a timer',()=>
     createBufferSource:()=>({connect(){},playbackRate:{},start(){starts++;},stop(){stops++;}}),
   };
   const audio=createSecretAudio(context);
-  const step=t=>{context.currentTime=t;audio.update('fireworks',t);};
+  const event={};
+  const step=t=>{context.currentTime=t;audio.update('fireworks',t,event);};
   step(0);
   assert.equal(starts,0);
   audio.sync(.7);
@@ -80,5 +86,63 @@ test('firework cues use particle phases and cancel on mute without a timer',()=>
   step(4);
   assert.equal(starts,4);
   assert.equal(stops,4);
+  audio.dispose();
+});
+
+test('street effects retain location and age across views and expire separately',()=>{
+  const town=new Group(), camera=new PerspectiveCamera();
+  const secrets=townSecrets(town);
+  function reveal(id) {
+    for(const timeStamp of [10,100]) secrets.tap(id,{timeStamp,clientX:21,clientY:32});
+  }
+  const visible=()=>town.children[0].children.filter(obj=>obj.visible);
+  reveal(16);
+  secrets.update(3,camera);
+  const first=visible()[0];
+  const anchor=first.position.clone();
+  reveal(22);
+  reveal(21);
+  reveal(16);
+  secrets.update(1,camera);
+  assert.deepEqual(first.position,anchor);
+  assert.equal(visible().length,3);
+  assert.equal(visible().filter(obj=>obj.name==='spoons').length,2);
+  assert.ok(visible().some(obj=>obj.name==='spoons' && !obj.position.equals(anchor)));
+  secrets.update(6,camera);
+  assert.equal(first.visible,false);
+  assert.equal(visible().length,2);
+  secrets.update(3,camera);
+  assert.equal(visible().length,0);
+});
+
+test('overlapping cues start together, keep their own repeat phases and stop only on mute',()=>{
+  let starts=0,stops=0;
+  const context={
+    sampleRate:32000,currentTime:0,
+    createGain:()=>({connect(){},disconnect(){},gain:{setTargetAtTime(){}}}),
+    createBuffer:()=>({copyToChannel(){}}),
+    createBufferSource:()=>({connect(){},playbackRate:{},start(){starts++;},stop(){stops++;}}),
+  };
+  const audio=createSecretAudio(context);
+  const ducks={},heart={},cat={};
+  audio.sync(.7);
+  function frame(t) {
+    context.currentTime=t;
+    audio.update('ducks',t,ducks);
+    audio.update('heart',t,heart);
+    audio.update('cat',t,cat);
+  }
+  frame(0);
+  audio.play('splash');
+  assert.equal(starts,4);
+  frame(.25);
+  assert.equal(starts,4);
+  frame(1.6);
+  assert.equal(starts,5);
+  frame(3.21);
+  assert.equal(starts,7);
+  assert.equal(stops,0);
+  audio.sync(0);
+  assert.equal(stops,starts);
   audio.dispose();
 });

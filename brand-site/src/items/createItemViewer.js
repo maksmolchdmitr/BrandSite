@@ -602,9 +602,8 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
         camera.position.y = floorY;
         camera.lookAt(controls.target);
       }
-      const event=fountain.town.update(state.view,delta*effectiveSpeed(),camera);
-      if(event) audio.effect(event.name,event.age);
-      fountain.seasons.update(camera,event ? undefined : audio.effect);
+      fountain.town.update(delta*effectiveSpeed(),camera,audio.effect);
+      fountain.seasons.update(camera,audio.effect);
       const distance = camera.position.length();
       // Keep sub-centimetre layers distinct even in the aerial views.
       const near = Math.max(.12, camera.position.y - 17, distance - 86);

@@ -169,8 +169,10 @@ Tap the playback badge five times to reveal the clock in either exhibit.
 The override controls local time of day until reset or navigation. Season selection
 is independent of the clock. The garden follows the same daylight calculation.
 At the pond, try 00:00, 04:04, 11:11, 12:34, 20:20 or 22:22. Tap the bronze
-or double-tap the pond in different seasons. The surprises share the
-animation clock, including pause and reduced-motion behaviour.
+or double-tap the pond in different seasons. Each surprise keeps its own start time and location. Ducks keep swimming
+through a fish jump, the third tap's light show and a clock event. A second
+trigger of an active prop leaves its path intact. Pause freezes all paths.
+Only freezing or thawing removes incompatible water or ice props.
 
 Drag the short hand for whole hours or turn the long hand through twelve
 to carry minutes in either direction. The same interaction works on the
@@ -180,6 +182,8 @@ the camera towards or away from it, including in street and photo views.
 
 Double-tap while looking at the hall entrance, park, school, fire station,
 workshop or Kirova shops to reveal a local animation for ten seconds.
+Switching views leaves it running at that site. Each effect has independent
+audio cues, so simultaneous surprises can be heard together.
 The additional scenes belong only to Semyonov. Hold the audio button to
 adjust the effects independently of road and water ambience. Web Audio
 generates the short effects on demand after opt-in. The four firework

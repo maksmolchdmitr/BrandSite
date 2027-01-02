@@ -98,13 +98,13 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,park,path,chalk
     }
     return {pos,panel,bay,arch,pier,drain};
   }
-  function lettering(text,x,y,z,width,height,yaw) {
+  function lettering(text,x,y,z,width,height,yaw,font='bold 80px Arial') {
     if(typeof document==='undefined') return;
     const canvas=document.createElement('canvas');
     canvas.width=1024;
     canvas.height=96;
     const c=canvas.getContext('2d');
-    c.font='bold 80px Arial';
+    c.font=font;
     c.textAlign='center';
     c.textBaseline='middle';
     c.fillStyle='#fff9df';
@@ -131,11 +131,44 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,park,path,chalk
     for(let i=0;i<17;i++) k.panel(mustard,z,1.96+i*.448,.49,.376,.27,.12);
   }
   k.panel(crimson,-16.31,5.08,34.41,.95,.4,.32);
-  lettering('Пятёрочка',115.44,5.08,-15.08,11.44,.91,-PI/2);
-  for(const [m,r,v] of [[ivory,.72,.56],[crimson,.63,.66]]) {
-    add(m,new T.CylinderGeometry(r,r,.09,32).rotateX(PI/2),...k.pos(-22.8,5.09,v),-PI/2);
+  lettering('Пятёрочка',...k.pos(-12.95,5.08,.57),12.8,.98,-PI/2,'italic bold 80px Arial');
+  // Raised enamel faces keep the numeral legible from both streets.
+  const shopWhite=finish('Shop enamel',0xfffdf1);
+  shopWhite.emissive.setHex(0xb7aa8c);
+  const ruby=finish('Shop roundel',0xe3201b);
+  ruby.emissive.setHex(0x750702);
+  const green=finish('Shop leaf',0x69bd34);
+  green.emissive.setHex(0x245807);
+  const five=new T.Shape();
+  five.moveTo(-.21,.38);
+  five.lineTo(.31,.38);
+  five.lineTo(.23,.20);
+  five.lineTo(-.09,.20);
+  five.lineTo(-.13,.07);
+  five.bezierCurveTo(.12,.17,.34,.04,.30,-.18);
+  five.bezierCurveTo(.24,-.51,-.24,-.54,-.38,-.24);
+  five.lineTo(-.22,-.16);
+  five.bezierCurveTo(-.13,-.34,.10,-.30,.11,-.15);
+  five.bezierCurveTo(.12,-.02,-.06,-.01,-.16,-.10);
+  five.lineTo(-.32,-.06);
+  five.closePath();
+  const leaf=new T.Shape();
+  leaf.moveTo(.01,.39);
+  leaf.bezierCurveTo(.10,.60,.34,.50,.53,.63);
+  leaf.bezierCurveTo(.45,.37,.31,.32,.01,.39);
+  function badge(u,depth,scale) {
+    for(const [m,r,v] of [[shopWhite,.72,0],[ruby,.645,.085]]) {
+      add(m,new T.CylinderGeometry(r*scale,r*scale,.08,64).rotateX(PI/2),
+        ...k.pos(u,5.09,depth+v),-PI/2);
+    }
+    for(const [shape,m,v] of [[five,shopWhite,.13],[leaf,green,.17]]) {
+      const relief=new T.ExtrudeGeometry(shape,{depth:.034,bevelEnabled:false,curveSegments:16});
+      add(m,relief.scale(scale,scale,1),...k.pos(u,5.09,depth+v),-PI/2);
+    }
   }
-  lettering('5',115.13,5.09,-22.8,1.02,1.07,-PI/2);
+  badge(-16.82,.58,1.12);
+  k.panel(crimson,1.23,5.08,4.7,1.05,1.65,.84);
+  badge(1.23,1.71,.76);
   for(let j=0;j<68;j++) k.panel(ivory,-32.97+j*.49,9.67,.17,.27,.25);
   for(let i=0;i<14;i++) {
     const u=-31.72+3.26*i;
@@ -154,7 +187,7 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,park,path,chalk
       }
       k.panel(timber,u,2.77,1.56,2.93,.11,.17);
       k.panel(ivory,u-.51,2.84,.041,.49,.079,.26);
-    } else if (i===6 || i===7) {
+    } else if (i===10) {
       k.panel(dark,u,3.03,3.29,3.14,.42,.18);
       for(const dx of [-.744,.744]) {
         k.panel(glass,u+dx,3.06,1.36,2.77,.075,.435);
@@ -163,7 +196,7 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,park,path,chalk
       }
     } else k.bay(u,3.04,i<10?1.87:1.45,1.68);
   }
-  for(let j=0;j<4;j++) k.panel(slate,-6.84,1.21+j*.088,15.92,.109,3.8-.51*j,1.94-.25*j);
+  for(let j=0;j<4;j++) k.panel(slate,1.33,1.21+j*.088,3.95,.109,2.61-.43*j,1.35-.215*j);
   for(const z of [-17,-11,-5]) {
     k.panel(dark,z,11.02,1.67,1.02,3,-2.62);
     const gable=new T.Shape([new T.Vector2(-.9,0),new T.Vector2(.9,0),new T.Vector2(0,.61)]);
