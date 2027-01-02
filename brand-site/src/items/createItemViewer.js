@@ -4,14 +4,17 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clampSpeed, DETENT, pointerDialDelta, speedAfterTurn } from './dialControl.js';
+import { resolveScene, seasons } from './semenovSeasons.js';
+import { createFountainAudio, readFountainVolumes } from './fountainAudio.js';
 import { createGardenAudio, readGardenVolumes } from './gardenAudio.js';
 import { addGardenPaths } from './gardenPaths.js';
 import { createGardenRabbit } from './gardenRabbit.js';
 import { normalizeClipOrigin } from './modelTime.js';
 
-export function createItemViewer(host, { label, onState, onProgress, onError, onAudioError }) {
+export function createItemViewer(host, { createFountain, waterUrl, streetUrl, label, onState, onProgress, onError, onAudioError, onClockOpen, onClockChange }) {
   let disposed = false;
   let model;
+  let fountain;
   let mixer;
   let rabbit;
   let dial;
@@ -24,17 +27,22 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   let frame;
   let lastFrame = performance.now();
   let lastHover = 0;
-  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, soundEnabled: true, audioReady: false, volumes: readGardenVolumes(), dragging: false, ready: false };
+  const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: false, audioReady: false, volumes: createFountain ? readFountainVolumes() : readGardenVolumes(), dragging: false, ready: false };
+  state.frozen = false;
+  state.seasonChoice = 'auto';
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // On 1x displays the thin rails and twigs can be smaller than a sample.
+  // Downsample the complete frame, keeping native rendering on Retina.
+  const nativeRatio = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(Math.min(2, Math.max(createFountain ? 1.5 : 1, nativeRatio)));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'img');
@@ -50,7 +58,8 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   scene.environmentIntensity = 0.65;
   room.dispose();
   pmrem.dispose();
-  scene.add(new THREE.HemisphereLight(0xf3f7ed, 0x6c705b, 1.8));
+  const sky = new THREE.HemisphereLight(0xf3f7ed, 0x6c705b, 1.8);
+  scene.add(sky);
   const key = new THREE.DirectionalLight(0xffe1b3, 3.2);
   key.position.set(-3, 6, 4);
   key.castShadow = true;
@@ -104,7 +113,10 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
 
   const effectiveSpeed = () => state.playing ? state.speed : 0;
   const emit = () => { if (!disposed) onState({ ...state, volumes: { ...state.volumes } }); };
-  const audio = createGardenAudio({
+  const makeAudio = createFountain ? createFountainAudio : createGardenAudio;
+  const audio = makeAudio({
+    url: waterUrl ?? `${import.meta.env.BASE_URL}items/semenov-fountain/water.mp3`,
+    streetUrl: streetUrl ?? `${import.meta.env.BASE_URL}items/semenov-fountain/street.mp3`,
     volumes: state.volumes,
     getTime: () => mixer?.time || 0,
     getSpeed: effectiveSpeed,
@@ -116,16 +128,235 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
     onError: () => {
       state.soundEnabled = false;
       emit();
-      if (!disposed) onAudioError();
+      if (!disposed) onAudioError?.();
     },
   });
+
+  // No network requests or persisted device identifiers. Screen changes
+  // affect the density and drift of weather, never the positions of buildings.
+  let previousScene = '';
+  let lastMinute = -1;
+  let manualMinute = null;
+  function refreshScene() {
+    if (disposed || !model) return;
+    const date = new Date();
+    lastMinute = Math.floor(date.getTime()/60000);
+    if (manualMinute !== null) date.setHours(Math.floor(manualMinute/60), manualMinute%60);
+    if (!fountain) {
+      const dim = resolveScene(date).night;
+      sky.intensity = dim ? .72 : 1.8;
+      key.intensity = dim ? 1.32 : 3.2;
+      key.color.setHex(dim ? 0xb1ceff : 0xffe1b3);
+      scene.environmentIntensity = dim ? .23 : .65;
+      host.classList.toggle('moonlit',dim);
+      return;
+    }
+    fountain.seasons.clock(date.getHours(),date.getMinutes());
+    const {season,night} = resolveScene(date,state.seasonChoice);
+    state.season = season;
+    const small = camera.aspect < 1 || window.matchMedia('(pointer: coarse)').matches;
+    const signature = [season,night,small,camera.aspect<1].join('/');
+    if (signature === previousScene) return;
+    previousScene = signature;
+    state.frozen = season === 'winter';
+    audio.setEnvironment(state.frozen, night);
+    sky.intensity = night ? .45 : 1.39;
+    sky.color.setHex(night ? 0x9dbbf4 : 0xe2edff);
+    sky.groundColor.setHex(season==='winter' ? 0xbfcade : 0x927c62);
+    key.intensity = night ? .79 : 2.68;
+    key.position.set(19,season==='winter'?26:52,-49);
+    fill.intensity = night ? .21 : .34;
+    key.color.setHex(night ? 0x94b6ff : 0xffefd6);
+    scene.fog.color.setHex(night ? 0x183154 : 0xd1dadf);
+    scene.environmentIntensity = night ? .074 : .24;
+    fountain.seasons.apply(season,night,small,camera.aspect<1?-1:1);
+    renderer.shadowMap.needsUpdate = true;
+    emit();
+  }
+  // Wheel events can arrive in bursts between display frames. Integrate
+  // their logarithmic distance, preserving total travel across frame rates.
+  let wheelTravel = 0;
+  let waterPress = null;
+  if (createFountain) {
+    const options = {signal:abort.signal};
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      canvas.addEventListener('wheel', event => {
+        if (!state.ready || !controls.enabled || !controls.enableZoom || event.ctrlKey) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+        const travel = -Math.log(.95) * event.deltaY * unit / 100;
+        if (travel * wheelTravel < 0) wheelTravel = 0;
+        wheelTravel = THREE.MathUtils.clamp(wheelTravel + travel, -.75, .75);
+      },{...options,capture:true,passive:false});
+    }
+    let handDrag;
+    function project(e) {
+      const r=canvas.getBoundingClientRect();
+      pointer.set(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height);
+      raycaster.setFromCamera(pointer,camera);
+    }
+    canvas.addEventListener('pointerdown', e=>{
+      if(!fountain || !onClockChange || !e.isPrimary || e.button!==0) return;
+      project(e);
+      const turn=fountain.pickClock(raycaster);
+      if(!turn) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      wheelTravel=0;
+      handDrag={turn,id:e.pointerId,x:e.clientX,y:e.clientY};
+      controls.enabled=false;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor='grabbing';
+    },{...options,capture:true});
+    canvas.addEventListener('pointermove', e=>{
+      if(handDrag?.id!==e.pointerId) return;
+      if(Math.hypot(e.clientX-handDrag.x,e.clientY-handDrag.y)<3 && !handDrag.moved) return;
+      handDrag.moved=true;
+      project(e);
+      const time=handDrag.turn(raycaster.ray);
+      if(time!==undefined && time!==manualMinute) onClockChange(time);
+    },options);
+    function releaseClock(e) {
+      if(handDrag?.id!==e.pointerId) return;
+      if(e.type==='pointerup' && !handDrag.moved) onClockOpen?.();
+      handDrag=null;
+      controls.enabled=true;
+      canvas.style.cursor='grab';
+    }
+    for(const event of ['pointerup','lostpointercapture','pointercancel']) canvas.addEventListener(event,releaseClock,options);
+    canvas.addEventListener('pointerdown', e=>{
+      waterPress = e.isPrimary && e.button===0 ? e : null;
+    },options);
+    canvas.addEventListener('pointercancel', ()=>{waterPress=null;},options);
+    canvas.addEventListener('pointerup', e=>{
+      const start = waterPress;
+      waterPress = null;
+      if (!start || !fountain || !effectiveSpeed() || start.pointerId!==e.pointerId) return;
+      const coarse = e.pointerType==='touch';
+      if (Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>(coarse?10:4)) return;
+      project(e);
+      if(!fountain.town.tap(state.view,e)) fountain.seasons.touch(raycaster,coarse,audio.splash);
+    },options);
+    window.addEventListener('pageshow',refreshScene,options);
+  }
+
+  // Frame size in pixels, eye in metres, yaw and pitch in degrees,
+  // focal length in pixels and distance to the orbit centre in metres.
+  const fountainPhotos = [
+    [811, 608, 19.35882, 2.859, -13.24651, -60.1, -0.63653, 1372.50332, 23], // Fountain close-up
+    [811, 608, -17.74889, 2.86478, 18.14187, 116.51923, -0.74036, 951.88886, 26], // Along the boardwalk
+    [650, 488, -23.03493, 2.81148, -14.8924, 44.36, 5.228, 1493.95354, 66], // Across to the hall
+    [650, 488, 22.69777, 3.10979, 142.27801, 176.40372, 4.9, 795, 62], // From the square
+    [586, 440, -29.75, 2.86, 56.5, 196.55, -8.94, 465, 8], // Park benches
+    [1200, 675, -1.06, 113, 1.61, 154.7, -89.98, 1123, 113], // Aerial view
+    [1280, 504, 52.73378, 3.78752, -14.31539, -66.1, -3.74299, 428.55942, 54], // From the street
+  ];
+
+  // Camera centres shared by street views, fitted to visible landmarks.
+  const street = (eye, yaw, focus) => [960,378,...eye,yaw,-2.35,321.42,focus];
+  const kirova = [87.1,3.64,-10.65];
+  const junction = [-54.9,3.89,-13.6];
+  const shore = [-4.5,3.92,-30.18];
+  const school = [-57.05,3.97,17.55];
+  const streets = [
+    street(kirova,96.63,28),
+    street(junction,174.8,43),
+    street(shore,-97.29,37),
+    street(shore,5.28,24),
+    street(shore,132.34,14),
+    street(school,-101.35,35),
+    street(kirova,163.27,34),
+    street(school,43.28,17),
+    street([52.73378,3.78752,-14.31539],-26.1,31),
+    street(junction,85.28,34),
+  ];
+
+  function frameFountain() {
+    const aspect = camera.aspect;
+    // Approximate photo poses in pond coordinates. Keep the eye fixed
+    // on resize and vary the lens to include the photographed frame.
+    const reference = state.view >= 16 ? streets[state.view - 16] : fountainPhotos[state.view - 8];
+    controls.minPolarAngle = reference ? .0001 : .035;
+    controls.maxPolarAngle = reference ? Math.PI * .535 : Math.PI * .495;
+    if (state.view === 15) {
+      initialTarget.set(3.4,-4.5,7.2);
+      const distance = Math.max(144,194/aspect);
+      initialPosition.set(-.42,.88,-1).normalize().multiplyScalar(distance).add(initialTarget);
+      camera.fov = 35;
+      camera.updateProjectionMatrix();
+      controls.maxDistance = Math.max(205,distance*1.25);
+      return;
+    }
+    if (reference) {
+      const [w,h,x,y,z,yaw,pitch,focal,focus] = reference;
+      const scale = .39 * .88;
+      const a = THREE.MathUtils.degToRad(yaw);
+      const b = THREE.MathUtils.degToRad(pitch);
+      const forward = new THREE.Vector3(Math.sin(a)*Math.cos(b), Math.sin(b), Math.cos(a)*Math.cos(b));
+      initialPosition.set(x,y,z).multiplyScalar(scale);
+      initialTarget.copy(initialPosition).addScaledVector(forward,focus*scale);
+      camera.fov = Math.min(87, THREE.MathUtils.radToDeg(2*Math.atan(Math.max(h,w/aspect)/(2*focal))));
+      camera.updateProjectionMatrix();
+      controls.maxDistance = 205;
+      return;
+    }
+    const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
+    const preset = [
+      { target: [0,.93,0], direction: [-.46,0.081,-1], distance: 6.24 },
+      { target: [0,0.38,0], direction: [.52,.96,-1], distance: Math.max(37,48/aspect) },
+      { target: [-0.15,0,0.53], direction: [-0.016,1,0.034], distance: Math.max(36.7,47/aspect) },
+      { target: [.48+1.36*deck,.85,2.54*deck], direction: [-1,.035,.83-.4*deck], distance: 7.94 },
+      { target: [0,.81,0], direction: [-.92,.082,-.36], distance: Math.max(3.12,2.87/aspect) },
+      { target: [7.94,2.12,9.72], direction: [-.51,.063,-1], distance: 12 },
+      { target: [9.25,2.36,27.15], direction: [.18,.035,1], distance: Math.max(13.45,11/aspect) },
+      { target: [-7.08,.63,17.1], direction: [.12,1,.45], distance: Math.max(17,21/aspect) },
+    ][state.view];
+    // A longer dolly on narrow screens puts the observer inside the trees.
+    // Instead widen the vertical lens for the views from the bank.
+    const width = state.view === 0 ? 1.53 : state.view === 5 ? 1.1 : state.view === 3 ? 1.17 : 0;
+    camera.fov = THREE.MathUtils.clamp(2*Math.atan(.3153*width/aspect)*180/Math.PI,35,72);
+    camera.updateProjectionMatrix();
+    controls.maxDistance = Math.max(205,preset.distance*1.35);
+    initialTarget.set(...preset.target);
+    initialPosition.set(...preset.direction).normalize().multiplyScalar(preset.distance).add(initialTarget);
+  }
+
+  const gardenCenter = new THREE.Vector3();
+  const gardenSize = new THREE.Vector3();
+  function frameGarden() {
+    // All four cameras frame the capsule, including on narrow screens.
+    const directions = [[.1, .15, 1], [.94, .36, .51], [-.97, .35, .38], [0, 1, .065]];
+    // Reserve room for the controls below the dial on short viewports.
+    const height = host.clientHeight || 1;
+    const visible = Math.max(.64, 1 - 120 / height);
+    const vertical = state.view === 3 ? gardenSize.z : gardenSize.y / visible;
+    const span = Math.max(vertical, gardenSize.x / camera.aspect);
+    const distance = span * .58 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    controls.maxDistance = Math.max(13, distance * 1.25);
+    initialTarget.copy(gardenCenter);
+    initialPosition.set(...directions[state.view]).normalize().multiplyScalar(distance).add(gardenCenter);
+  }
 
   function resize() {
     if (disposed) return;
     const { width, height } = host.getBoundingClientRect();
     if (!width || !height) return;
-    renderer.setSize(width, height, false);
+    // Assigning canvas.width even to its current value discards the frame.
+    if (canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
+        canvas.height !== Math.floor(height * renderer.getPixelRatio())) {
+      renderer.setSize(width, height, false);
+    }
+    const atHome = state.ready && camera.position.distanceTo(initialPosition) < .001;
     camera.aspect = width / height;
+    if (fountain) {
+      frameFountain();
+      refreshScene();
+    } else if (model) frameGarden();
+    if (atHome) {
+      camera.position.copy(initialPosition);
+      controls.target.copy(initialTarget);
+    }
     camera.updateProjectionMatrix();
   }
 
@@ -143,7 +374,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   }
 
   function pick(event) {
-    if (!state.ready) return;
+    if (!state.ready || createFountain) return;
     const rect = canvas.getBoundingClientRect();
     pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
     scene.updateMatrixWorld(true);
@@ -156,7 +387,6 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   }
 
   function pointerDown(event) {
-    if (event.pointerType === 'mouse') unlockAudio();
     if (drag || rabbitPress || event.button !== 0 || !event.isPrimary) return;
     const subject = pick(event);
     if (!subject) return;
@@ -247,18 +477,15 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   function orbitEnd() { orbiting = false; if (!drag) canvas.style.cursor = 'grab'; }
   controls.addEventListener('start', orbitStart);
   controls.addEventListener('end', orbitEnd);
-  function unlockAudio(event) {
-    if (event?.target instanceof Element && event.target.closest('[data-garden-sound]')) return;
-    if (state.ready && state.soundEnabled) void audio.activate();
-  }
-  document.addEventListener('pointerup', unlockAudio);
-  document.addEventListener('keydown', unlockAudio);
   canvas.addEventListener('pointerdown', pointerDown, true);
   canvas.addEventListener('pointermove', pointerMove, true);
   canvas.addEventListener('pointerup', endDrag, true);
   canvas.addEventListener('pointercancel', endDrag, true);
   canvas.addEventListener('lostpointercapture', endDrag);
-  const observer = new ResizeObserver(resize);
+  // A ResizeObserver runs after animation callbacks. Resizing the drawing
+  // buffer there can present an empty canvas until the next animation frame.
+  let resizePending = false;
+  const observer = new ResizeObserver(() => { resizePending = true; });
   observer.observe(host);
 
   function focusScene(event) {
@@ -281,7 +508,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
   }
 
   function moveCamera(delta) {
-    if (!state.ready || drag || rabbitPress || orbiting || !document.hasFocus()) return;
+    if (!state.ready || !controls.enabled || drag || rabbitPress || orbiting || !document.hasFocus()) return;
     const held = code => Number(movementKeys.has(code));
     let forward = held('KeyW') - held('KeyS');
     let strafe = held('KeyD') - held('KeyA');
@@ -327,12 +554,12 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
     // Translate the viewpoint and its orbit centre together.
     cameraForward.copy(cameraOffset).normalize().negate();
     cameraRight.crossVectors(cameraForward, verticalAxis).normalize();
-    const travel = delta * 2.4;
+    const travel = delta * (fountain ? 4.8 : 2.4);
     targetOffset.copy(controls.target).sub(initialTarget)
       .addScaledVector(cameraForward, clampAxis(forward) * travel)
       .addScaledVector(cameraRight, clampAxis(strafe) * travel)
       .addScaledVector(verticalAxis, rise * travel)
-      .clampLength(0, 8);
+      .clampLength(0, fountain ? 20 : 8);
     controls.target.copy(initialTarget).add(targetOffset);
     camera.position.copy(controls.target).add(cameraOffset);
   }
@@ -346,19 +573,54 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
 
   function tick(now) {
     if (disposed) return;
+    if (resizePending) {
+      resizePending = false;
+      resize();
+    }
     const delta = Math.min((now - lastFrame) / 1000, 0.1);
     lastFrame = now;
     mixer?.update(delta);
+    fountain?.animate(delta * effectiveSpeed());
     if (rabbit) rabbit.animate(delta, effectiveSpeed());
     // The scene clip may contain static transforms. Apply the user-controlled pose last.
     if (dial && dialRest) dial.quaternion.copy(dialRest).multiply(quaternion.setFromAxisAngle(dialAxis, dialAngle));
     moveCamera(delta);
-    controls.update(delta);
+    if (wheelTravel) {
+      const travel = Math.abs(wheelTravel) < .00004
+        ? wheelTravel : wheelTravel * (1 - Math.exp(-18 * delta));
+      wheelTravel -= travel;
+      camera.position.sub(controls.target).multiplyScalar(Math.exp(travel)).add(controls.target);
+    }
+    if(controls.enabled) controls.update(delta);
+    if (state.ready && lastMinute !== Math.floor(Date.now()/60000)) refreshScene();
+    if (fountain) {
+      // A street camera can orbit below its target. Stop it before the
+      // near plane slices through asphalt, including a zoom into the kerb.
+      const bank = Math.max(Math.abs(camera.position.x) - 10.6, Math.abs(camera.position.z) - 4.1);
+      const floorY = .16 + .47 * THREE.MathUtils.smoothstep(bank, 0, .87);
+      if (camera.position.y < floorY) {
+        camera.position.y = floorY;
+        camera.lookAt(controls.target);
+      }
+      fountain.town.update(delta*effectiveSpeed(),camera,audio.effect);
+      fountain.seasons.update(camera,audio.effect);
+      const distance = camera.position.length();
+      // Keep sub-centimetre layers distinct even in the aerial views.
+      const near = Math.max(.12, camera.position.y - 17, distance - 86);
+      if (camera.near !== near) {
+        camera.near = near;
+        camera.far = Math.max(220, distance + 100);
+        camera.updateProjectionMatrix();
+      }
+      scene.fog.density = .0105 * (1-THREE.MathUtils.smoothstep(distance,40,107));
+      audio.setListener(camera.position.x, camera.position.y, camera.position.z);
+    }
     renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);
   }
 
   function visibilityChanged() {
+    wheelTravel = 0;
     clearMovementKeys();
     endDrag();
     cancelAnimationFrame(frame);
@@ -384,6 +646,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
         materials.add(material);
         for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
       }
+      if (object.isInstancedMesh) object.dispose();
       object.skeleton?.dispose();
     });
     for (const texture of textures) { texture.dispose(); texture.image?.close?.(); }
@@ -391,68 +654,119 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
     for (const geometry of geometries) geometry.dispose();
   }
 
+  async function loadGarden(url) {
+    const response = await fetch(url, { signal: abort.signal });
+    if (!response.ok) throw new Error(`Model ${response.status}`);
+    const total = Number(response.headers.get('content-length'));
+    let buffer;
+    if (response.body && total > 0) {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let loaded = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value); loaded += value.byteLength;
+        if (!disposed) onProgress(Math.min(95, Math.round(loaded / total * 95)));
+      }
+      const bytes = new Uint8Array(loaded);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      buffer = bytes.buffer;
+    } else buffer = await response.arrayBuffer();
+    const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
+    if (disposed) { disposeModel(gltf.scene); return; }
+    model = gltf.scene;
+    scene.add(model);
+    dial = model.getObjectByName('WeatherDial');
+    const axis = model.getObjectByName('WeatherDialAxis');
+    if (!dial || !axis) throw new Error('Dial missing from model');
+    dialRest = dial.quaternion.clone();
+    dialAxis = axis.position.clone().normalize();
+    model.traverse((object) => {
+      if (!object.isMesh) return;
+      const shell = object.userData.glassShell || object.material?.name === 'Web capsule glass';
+      object.castShadow = !shell;
+      object.receiveShadow = !shell;
+      if (shell) {
+        object.material.depthWrite = false;
+        object.material.side = THREE.FrontSide;
+        object.renderOrder = 2;
+      } else pickables.push(object);
+    });
+    addGardenPaths(model);
+    rabbit = createGardenRabbit(() => audio.land());
+    model.add(rabbit.rabbit);
+    rabbit.rabbit.traverse(object => { if (object.isMesh) pickables.push(object); });
+    mixer = new THREE.AnimationMixer(model);
+    // Scene exports can use absolute frame times. Normalise the common origin once.
+    for (const clip of gltf.animations) {
+      normalizeClipOrigin(clip);
+      mixer.clipAction(clip).play();
+    }
+    mixer.timeScale = effectiveSpeed();
+    mixer.update(0);
+    scene.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    bounds.getSize(gardenSize);
+    bounds.getCenter(gardenCenter);
+    floor.position.y = bounds.min.y - 0.004;
+    frameGarden();
+  }
+
+  function setView(view) {
+    if (!state.ready || !Number.isInteger(view) || view < 0 || view >= (fountain ? 16 + streets.length : 4)) return;
+    wheelTravel = 0;
+    state.view = view;
+    if (fountain) frameFountain();
+    else frameGarden();
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    camera.position.copy(initialPosition);
+    controls.target.copy(initialTarget);
+    controls.update();
+    emit();
+  }
+
   return {
     async load(url) {
       try {
-        const response = await fetch(url, { signal: abort.signal });
-        if (!response.ok) throw new Error(`Model ${response.status}`);
-        const total = Number(response.headers.get('content-length'));
-        let buffer;
-        if (response.body && total > 0) {
-          const reader = response.body.getReader();
-          const chunks = [];
-          let loaded = 0;
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            chunks.push(value); loaded += value.byteLength;
-            if (!disposed) onProgress(Math.min(95, Math.round(loaded / total * 95)));
-          }
-          const bytes = new Uint8Array(loaded);
-          let offset = 0;
-          for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-          buffer = bytes.buffer;
-        } else buffer = await response.arrayBuffer();
-        const gltf = await loader.parseAsync(buffer, url.slice(0, url.lastIndexOf('/') + 1));
-        if (disposed) { disposeModel(gltf.scene); return; }
-        model = gltf.scene;
-        scene.add(model);
-        dial = model.getObjectByName('WeatherDial');
-        const axis = model.getObjectByName('WeatherDialAxis');
-        if (!dial || !axis) throw new Error('Dial missing from model');
-        dialRest = dial.quaternion.clone();
-        dialAxis = axis.position.clone().normalize();
-        model.traverse((object) => {
-          if (!object.isMesh) return;
-          const shell = object.userData.glassShell || object.material?.name === 'Web capsule glass';
-          object.castShadow = !shell;
-          object.receiveShadow = !shell;
-          if (shell) {
-            object.material.depthWrite = false;
-            object.material.side = THREE.FrontSide;
-            object.renderOrder = 2;
-          } else pickables.push(object);
-        });
-        addGardenPaths(model);
-        rabbit = createGardenRabbit(() => audio.land());
-        model.add(rabbit.rabbit);
-        rabbit.rabbit.traverse(object => { if (object.isMesh) pickables.push(object); });
-        mixer = new THREE.AnimationMixer(model);
-        // Scene exports can use absolute frame times. Normalise the common origin once.
-        for (const clip of gltf.animations) {
-          normalizeClipOrigin(clip);
-          mixer.clipAction(clip).play();
+        if (createFountain) {
+          fountain = await createFountain(onProgress);
+          if (disposed) { fountain.dispose(); disposeModel(fountain.model); return; }
+          model = fountain.model;
+          scene.add(model);
+          // Dynamic particles and water do not cast shadows.
+          renderer.shadowMap.autoUpdate = false;
+          renderer.shadowMap.needsUpdate = true;
+          floor.visible = false;
+          key.target.position.set(0,0,8);
+          scene.add(key.target);
+          key.shadow.camera.far = 158;
+          fill.position.set(-5,5,7);
+          key.shadow.camera.left = key.shadow.camera.bottom = -61;
+          key.shadow.camera.right = key.shadow.camera.top = 61;
+          key.shadow.camera.updateProjectionMatrix();
+          key.shadow.mapSize.set(2048,2048);
+          key.shadow.normalBias = .014;
+          key.shadow.radius = 1.55;
+          renderer.toneMappingExposure = 1.03;
+          scene.environmentIntensity = 0.36;
+          scene.background = new THREE.Color(0xd0e0e9);
+          scene.fog = new THREE.FogExp2(0xb3c6d8,0.011);
+          camera.near = .12;
+          camera.far = 220;
+          camera.updateProjectionMatrix();
+          controls.enablePan = true;
+          controls.maxTargetRadius = 40;
+          refreshScene();
+          frameFountain();
+        } else {
+          await loadGarden(url);
+          if (disposed) return;
+          refreshScene();
         }
-        mixer.timeScale = effectiveSpeed();
-        mixer.update(0);
-        scene.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(model);
-        const size = bounds.getSize(new THREE.Vector3());
-        const center = bounds.getCenter(new THREE.Vector3());
-        floor.position.y = bounds.min.y - 0.004;
-        initialTarget.copy(center);
-        const distance = Math.max(size.y, size.x / camera.aspect) / (2 * Math.tan(THREE.MathUtils.degToRad(35 / 2))) * 1.16;
-        initialPosition.copy(center).add(new THREE.Vector3(0.10, 0.15, 1).normalize().multiplyScalar(distance));
         camera.position.copy(initialPosition);
         controls.target.copy(initialTarget);
         controls.update();
@@ -463,6 +777,21 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
       } catch (error) {
         if (!disposed && error.name !== 'AbortError') onError();
       }
+    },
+    setView,
+    setSeason(value) {
+      if (!fountain || (value !== 'auto' && !seasons.includes(value)) || state.seasonChoice===value) return;
+      state.seasonChoice=value;
+      // Switching between automatic and the current season can leave all
+      // render parameters unchanged. Still update the picker in that case.
+      const before=previousScene;
+      refreshScene();
+      if (before===previousScene) emit();
+    },
+    setClock(minute) {
+      if (minute !== null && (!Number.isInteger(minute) || minute < 0 || minute >= 1440)) return;
+      manualMinute = minute;
+      refreshScene();
     },
     setPlaying(value) {
       state.playing = value;
@@ -475,19 +804,13 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
       emit();
     },
     toggleSound() {
-      if (state.soundEnabled && !state.audioReady) {
-        void audio.activate();
-        return;
-      }
       state.soundEnabled = !state.soundEnabled;
       audio.setEnabled(state.soundEnabled);
       emit();
     },
     resetView() {
       endDrag();
-      camera.position.copy(initialPosition);
-      controls.target.copy(initialTarget);
-      controls.update();
+      setView(0);
     },
     dispose() {
       if (disposed) return;
@@ -496,10 +819,9 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
       abort.abort();
       cancelAnimationFrame(frame);
       observer.disconnect();
+      host.classList.remove('moonlit');
       document.removeEventListener('visibilitychange', visibilityChanged);
       canvas.removeEventListener('webglcontextlost', contextLost);
-      document.removeEventListener('pointerup', unlockAudio);
-      document.removeEventListener('keydown', unlockAudio);
       canvas.removeEventListener('pointerdown', pointerDown, true);
       canvas.removeEventListener('pointermove', pointerMove, true);
       canvas.removeEventListener('pointerup', endDrag, true);
@@ -513,6 +835,7 @@ export function createItemViewer(host, { label, onState, onProgress, onError, on
       canvas.removeEventListener('blur', clearMovementKeys);
       window.removeEventListener('blur', clearMovementKeys);
       controls.dispose();
+      fountain?.dispose();
       audio.dispose();
       draco.dispose();
       if (mixer) { mixer.stopAllAction(); mixer.uncacheRoot(model); }

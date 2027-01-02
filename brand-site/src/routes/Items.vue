@@ -29,8 +29,24 @@
             <p>{{ $t('items.loadError') }}</p>
             <button class="primaryButton" type="button" @click="loadViewer">{{ $t('items.retry') }}</button>
           </div>
+          <a v-if="item.credit && canControl" class="mapCredit" :href="item.credit.url" target="_blank" rel="noopener">{{ item.credit.label }}</a>
           <div v-if="canControl" class="stageTopline">
-            <span class="liveBadge"><span />{{ $t(viewerState.playing && viewerState.speed > 0 ? 'items.live' : 'items.paused') }}</span>
+            <div ref="clock">
+              <button type="button" class="liveBadge" :class="{ shifted: manualMinute !== null }"
+                :aria-expanded="clockOpen" @click="tapClock">
+                <span />{{ $t(isRunning ? 'items.live' : 'items.paused') }}
+              </button>
+              <div v-if="clockOpen" class="helpPanel clockPanel">
+                <label>{{ $t('items.clock') }}
+                  <input type="time" :value="clockLabel" @change="enterTime" />
+                </label>
+                <SecretClock :value="clockMinute" :label="clockLabel" @change="changeMinute" />
+                <div class="clockActions">
+                  <button type="button" @click="changeMinute(null)">{{ $t('items.clockAuto') }}</button>
+                  <button type="button" @click="clockOpen=false">{{ $t('items.clockDone') }}</button>
+                </div>
+              </div>
+            </div>
             <div ref="viewButtons" class="viewButtons">
               <button
                 class="iconButton helpButton"
@@ -49,7 +65,8 @@
                 <strong>{{ $t('items.cameraHelp') }}</strong>
                 <p>{{ $t('items.cameraKeyboard') }}</p>
                 <p>{{ $t('items.cameraGamepad') }}</p>
-                <p>{{ $t('items.petRabbit') }}</p>
+                <p>{{ $t(isFountain ? 'items.townKeys' : 'items.gardenKeys') }}</p>
+                <p>{{ $t(item.help) }}</p>
               </div>
               <button class="iconButton" type="button" :title="$t('items.resetView')" :aria-label="$t('items.resetView')" @click="viewer?.resetView()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2.8 9M3 4v6h6" /></svg>
@@ -67,8 +84,8 @@
         <div v-if="canControl || audioFailed" ref="soundControls" class="exhibitControls">
           <div v-if="volumeOpen && canControl" ref="volumePanel" class="volumePanel" role="group" :aria-label="$t('items.volume')">
             <label v-for="channel in volumeChannels" :key="channel">
-              <span>{{ $t(`items.volumeChannels.${channel}`) }} <strong>{{ viewerState.volumes[channel] }}%</strong></span>
-              <input type="range" min="0" max="100" :value="viewerState.volumes[channel]" @input="setVolume(channel, $event)" />
+              <span>{{ $t(`items.volumeChannels.${channel}`) }} <strong>{{ channel === 'water' && viewerState.frozen ? $t('items.frozenPond') : viewerState.volumes[channel] + '%' }}</strong></span>
+              <input type="range" :disabled="channel === 'water' && viewerState.frozen" min="0" max="100" :value="viewerState.volumes[channel]" @input="setVolume(channel, $event)" />
             </label>
           </div>
           <div class="controlHeading">
@@ -77,7 +94,11 @@
                 <svg v-if="isRunning" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z" /></svg>
               </button>
-              <button class="soundButton" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
+              <ScenePicker :places="item.places" :view="viewerState.view"
+                :season="isFountain ? viewerState.season : undefined" :choice="viewerState.seasonChoice"
+                @open="volumeOpen = helpOpen = clockOpen = false"
+                @view="viewer?.setView($event)" @season="viewer?.setSeason($event)" />
+              <button class="soundButton" :aria-label="$t(soundLabel)" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
                 :aria-expanded="volumeOpen"
                 :title="$t('items.volumeHint')"
                 @pointerdown="startSoundHold"
@@ -88,7 +109,7 @@
                 @keydown.arrow-down.prevent="openVolumeWithKeyboard"
                 @click="toggleSound">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 5 9H2v6h3l6 5Z" /><path v-if="soundAudible" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" /><path v-else d="m16 9 6 6m0-6-6 6" /></svg>
-                {{ $t(soundLabel) }}
+                <span>{{ $t(soundLabel) }}</span>
               </button>
             </div>
           </div>
@@ -101,14 +122,26 @@
 
 <script>
 import { defineComponent, markRaw } from 'vue';
+import SecretClock from '@/components/SecretClock.vue';
+import ScenePicker from '@/components/ScenePicker.vue';
+import { townPlaces, gardenPlaces } from '@/items/sceneOptions.js';
 import HeadBar from '@/components/HeadBar.vue';
-import { GARDEN_VOLUME_CHANNELS } from '@/items/gardenAudio.js';
 
-const items = [{ slug: 'quiet-garden', name: 'items.gardenName' }];
+const items = [
+  {
+    slug: 'quiet-garden', name: 'items.gardenName', help: 'items.petRabbit', label: 'items.viewerLabel',
+    places: gardenPlaces,
+  },
+  {
+    slug: 'semenov-fountain', name: 'items.fountainName', help: 'items.fountainHelp', label: 'items.fountainLabel',
+    credit: { url: 'https://www.openstreetmap.org/copyright', label: '© OpenStreetMap' },
+    places: townPlaces,
+  },
+];
 const catalogLink = { query: { page: 'items' } };
 
 export default defineComponent({
-  components: { HeadBar },
+  components: { HeadBar, SecretClock, ScenePicker },
   data() {
     return {
       items,
@@ -117,22 +150,34 @@ export default defineComponent({
       fullscreen: false,
       expanded: false,
       helpOpen: false,
+      clockOpen: false,
+      clockUnlocked: false,
+      clockTaps: 0,
+      lastClockTap: 0,
+      manualMinute: null,
+      localMinute: 0,
       helpHeld: false,
       failed: false,
       audioFailed: false,
       volumeOpen: false,
-      volumeChannels: GARDEN_VOLUME_CHANNELS,
       soundHoldTimer: null,
       soundHeld: false,
       progress: 0,
       viewer: null,
       destroyed: false,
       loadAttempt: 0,
-      viewerState: { ready: false, speed: 1, playing: true, soundEnabled: true, audioReady: false, volumes: {}, dragging: false },
+      viewerState: { ready: false, speed: 1, playing: true, soundEnabled: false, audioReady: false, volumes: {}, dragging: false },
     };
   },
   computed: {
+    clockMinute() { return this.manualMinute ?? this.localMinute; },
+    clockLabel() {
+      const m = this.clockMinute;
+      return [Math.floor(m / 60), m % 60].map(n => String(n).padStart(2, '0')).join(':');
+    },
+    volumeChannels() { return Object.keys(this.viewerState.volumes); },
     item() { return items.find((entry) => entry.slug === this.$route.query.item); },
+    isFountain() { return this.item?.slug === 'semenov-fountain'; },
     headItems() {
       return [
         { text: this.$t('common.nav.main'), ref: '/?page=main', isMainSwitch: false },
@@ -184,6 +229,27 @@ export default defineComponent({
     this.viewer?.dispose();
   },
   methods: {
+    tapClock() {
+      const now = performance.now();
+      this.clockTaps = now - this.lastClockTap > 800 ? 1 : this.clockTaps + 1;
+      this.lastClockTap = now;
+      if (this.clockTaps >= 5) this.clockUnlocked = true;
+      if (!this.clockUnlocked) return;
+      this.clockOpen = !this.clockOpen;
+      const date = new Date();
+      this.localMinute = date.getHours() * 60 + date.getMinutes();
+      this.helpOpen = this.volumeOpen = false;
+    },
+    enterTime(event) {
+      if (!event.target.value) return;
+      const [hour,minute] = event.target.value.split(':').map(Number);
+      this.changeMinute(hour*60 + minute);
+    },
+    changeMinute(value) {
+      this.manualMinute = value;
+      this.viewer?.setClock(value);
+      if (value === null) this.clockOpen = false;
+    },
     syncFullscreen() {
       this.fullscreen = this.expanded || document.fullscreenElement === this.$refs.exhibit;
     },
@@ -193,7 +259,8 @@ export default defineComponent({
     },
     handleFullscreenEscape(event) {
       if (event.key !== 'Escape') return;
-      if (this.helpOpen || this.helpHeld) {
+      if (this.clockOpen) this.clockOpen = false;
+      else if (this.helpOpen || this.helpHeld) {
         this.helpOpen = false;
         this.helpHeld = false;
       } else if (this.volumeOpen) this.volumeOpen = false;
@@ -228,13 +295,20 @@ export default defineComponent({
       this.audioFailed = false;
       this.loading = true;
       this.progress = 0;
+      this.clockOpen = this.clockUnlocked = false;
+      this.manualMinute = null;
+      this.clockTaps = 0;
       this.viewerState.ready = false;
       try {
         const { createItemViewer } = await import('@/items/createItemViewer.js');
+        const createFountain = this.isFountain ? (await import('@/items/semenovFountain.js')).loadFountain : undefined;
         await this.$nextTick();
         if (this.destroyed || attempt !== this.loadAttempt) return;
         this.viewer = markRaw(createItemViewer(this.$refs.viewport, {
-          label: this.$t('items.viewerLabel'),
+          createFountain,
+          onClockChange: this.changeMinute,
+          onClockOpen: () => { this.clockUnlocked = true; this.clockOpen = false; this.tapClock(); },
+          label: this.$t(item.label),
           onState: (state) => {
             if (this.destroyed || attempt !== this.loadAttempt) return;
             this.viewerState = state;
@@ -244,7 +318,7 @@ export default defineComponent({
           onError: () => { if (!this.destroyed && attempt === this.loadAttempt) { this.failed = true; this.loading = false; } },
           onAudioError: () => { if (!this.destroyed && attempt === this.loadAttempt) this.audioFailed = true; },
         }));
-        await this.viewer.load(this.assetUrl(item, `${item.slug}.glb`));
+        await this.viewer.load(createFountain ? undefined : this.assetUrl(item, `${item.slug}.glb`));
       } catch (_) {
         if (!this.destroyed && attempt === this.loadAttempt) { this.failed = true; this.loading = false; }
       }
@@ -269,6 +343,7 @@ export default defineComponent({
       this.$refs.volumePanel?.querySelector('input')?.focus();
     },
     dismissVolume(event) {
+      if (!this.$refs.clock?.contains(event.target)) this.clockOpen = false;
       if (!this.$refs.soundControls?.contains(event.target)) this.volumeOpen = false;
       if (!this.$refs.viewButtons?.contains(event.target)) this.helpOpen = false;
     },
@@ -295,14 +370,16 @@ export default defineComponent({
 .pageIntro { margin: 28px 0 30px; }
 h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight: 700; }
 .catalog { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 260px)); gap: 16px; }
-.itemCard { text-decoration: none; box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; border: 2px solid transparent; border-radius: 28px; padding: 20px; background: #fff; color: #252e22; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, transform .2s; }
+.itemCard { text-decoration: none; box-sizing: border-box; position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: 100%; border: 2px solid transparent; border-radius: 28px; padding: 20px; background: #fff; color: #252e22; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, transform .2s; }
 .itemCard:hover { transform: translateY(-3px); }
-.itemCard img { width: 100%; height: 235px; object-fit: contain; margin: 4px 0 16px; }
+.itemCard img { width: 100%; height: 235px; object-fit: contain; border-radius: 16px; margin: 4px 0 16px; }
+.mapCredit { position: absolute; bottom: 8px; left: 12px; padding: 3px 6px; background: #15241dba; color: white; text-decoration: none; font-size: 11px; border-radius: 5px; }
 .itemCard strong { margin-top: 7px; font-size: 28px; }
 .exhibit { position: relative; min-width: 0; overflow: hidden; border-radius: 32px; }
 .stage { position: relative; isolation: isolate; height: clamp(450px, 63vh, 680px); background: radial-gradient(ellipse at 50% 42%, #3a514c 0%, #263b38 54%, #142326 100%); }
 .stage.turning { box-shadow: inset 0 0 0 3px #a7bd8e; }
 .viewport { position: absolute; inset: 0; }
+.viewport.moonlit { background: radial-gradient(ellipse at 50% 40%, #304269, #0d1527); }
 .viewport.concealed { visibility: hidden; }
 .viewport :deep(canvas) { display: block; width: 100%; height: 100%; outline: none; }
 .stageOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -317,6 +394,9 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 .viewButtons { display: flex; gap: 8px; }
 .helpButton { font-weight: 700; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
 .helpPanel {
+  max-height: min(320px, 60svh);
+  overflow: auto;
+  overscroll-behavior: contain;
   position: absolute;
   z-index: 2;
   top: 50px;
@@ -331,7 +411,14 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 }
 .helpPanel p { margin: 8px 0 0; line-height: 1.4; }
 .stageTopline > * { pointer-events: auto; }
-.liveBadge { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #e4eddd; }
+.clockPanel { left: 0; right: auto; width: min(250px, 100%); pointer-events: auto; }
+.clockPanel label, .clockActions { display: flex; justify-content: space-between; align-items: center; }
+.clockPanel input[type=time] { font: bold 16px monospace; border: 0; border-radius: 6px; background: #e2ecda; padding: 5px; color: #233a24; }
+.clockPanel { max-height: calc(100svh - 90px); overflow-y: auto; overscroll-behavior: contain; }
+.clockActions button { background: transparent; color: inherit; font: inherit; cursor: pointer; border: 0; padding: 6px 0; }
+.clockActions button:last-child { padding: 7px 12px; border-radius: 12px; background: #48673d; color: white; }
+.liveBadge.shifted span { background: #ffce76; }
+.liveBadge { border: 0; font: inherit; touch-action: manipulation; user-select: none; background: #15241dba; padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; gap: 7px; font-size: 13px; color: #e4eddd; }
 .iconButton, .soundButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid #e1e5dc; border-radius: 14px; color: #35402c; background: #f7f9f3; font: inherit; cursor: pointer; }
 .iconButton { width: 42px; padding: 0; flex-shrink: 0; }
 .iconButton svg, .soundButton svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -345,9 +432,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   gap: 10px;
   margin-bottom: 8px;
   padding: 12px;
-  width: 200px;
+  width: 214px;
   max-height: min(45vh, 320px);
   overflow-y: auto;
+  margin-left: auto;
   border-radius: 14px;
   color: #35402c;
   background: #f7f9f3;
@@ -357,8 +445,14 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .volumePanel input { width: 100%; margin: 0; accent-color: #647b50; }
 .controlHeading { display: flex; justify-content: flex-end; }
 .playbackButtons { display: flex; gap: 8px; }
+button.soundButton { min-width: 150px; }
 .liveBadge span { background: #b7d590; }
 .audioWarning { color: #f5cd98; font-size: 14px; }
+@media (min-width: 769px) and (max-width: 1100px) {
+  .itemsPage :deep(.headBar) { padding: 32px 24px; }
+  .itemsPage :deep(.switchItem) { font-size: 3.1vw; }
+  .itemsPage :deep(.navBar) { gap: 2.4vw; }
+}
 @media(max-width: 1000px) {
   .itemsContent { padding: 20px 24px 40px; }
   .itemCard { padding: 16px; }
@@ -372,8 +466,14 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .itemCard img { position: absolute; left: 8px; top: 8px; width: 80px; height: 80px; margin: 0; }
   .itemCard strong { font-size: 25px; }
   .exhibit { border-radius: 24px; }
+  .helpPanel { max-height: clamp(222px, 70svh - 138px, 352px); }
   .stage { height: 490px; max-height: 70svh; min-height: 360px; }
   .playbackButtons { margin-left: auto; }
+  .mapCredit { left: 12px; bottom: 69px; font-size: 10px; }
+  .stageTopline { left: 12px; right: 12px; }
+  button.soundButton { min-width: 42px; }
+  button.soundButton span { display: none; }
+  .exhibitControls { right: 12px; }
   .soundButton { font-size: 13px; padding: 0 10px; }
 }
 .exhibit:fullscreen, .exhibit.expanded {
