@@ -28,6 +28,15 @@ const pondShader = {
     float noise(vec2 v) {
       return fract(sin(dot(v,vec2(23.347,71.625)))*2731.27);
     }
+    // Interpolate stationary drifts in pond space. Rotate each finer layer
+    // so the underlying grid never lines up across scales.
+    float drift(vec2 point) {
+      vec2 cell = floor(point);
+      vec2 f = fract(point);
+      f = f*f*(3.-2.*f);
+      return mix(mix(noise(cell),noise(cell+vec2(1.,0.)),f.x),
+                 mix(noise(cell+vec2(0.,1.)),noise(cell+vec2(1.)),f.x),f.y);
+    }
     void main() {
       float r = length(p);
       float d = 100.;
@@ -73,9 +82,17 @@ const pondShader = {
       col=mix(col,col*vec3(.18,.24,.43)+reflected.rgb*.36,night);
       col+=(night*vec3(.03,.25,.49)+pulse*lights)*exp(-d*.84)*(.88+.25*w2);
       if(ice>.5) {
-        float grain=mix(.5,noise(floor(p*48.)),fine);
-        float patchiness=smoothstep(-.4,.74,sin(p.x*.62+cos(p.y))+sin(p.y*.93)+grain*.51);
-        col=mix(vec3(.25,.42,.49),vec3(.8,.87,.96),.54*patchiness+grain*.19)+vec3(.025,.034,.045);
+        mat2 turn=mat2(.8,.6,-.6,.8);
+        vec2 q=(turn*p)*vec2(.13,.21)+vec2(7.5,2.4);
+        float cover=.51*drift(q);
+        q=turn*q*2.35;
+        cover+=.27*drift(q);
+        q=turn*q*2.21;
+        cover+=.15*drift(q)+.07*drift(turn*q*2.67);
+        float detail=1.-smoothstep(.2,.8,max(span.x,span.y)*9.);
+        float dust=(drift(p*9.)-.5)*detail;
+        float snow=smoothstep(.22,.75,cover+.09*dust);
+        col=mix(vec3(.31,.445,.51),vec3(.73,.81,.9),snow)+.035*dust;
         col*=mix(vec3(1.),vec3(.077,.13,.24),night);
         col+=vec3(.24,.56,.83)*max(wave,0.);
       }
