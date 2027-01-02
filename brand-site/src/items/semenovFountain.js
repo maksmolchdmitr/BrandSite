@@ -25,9 +25,9 @@ export function createFountain(maps = {}) {
   function finish(name, color, metalness = 0, roughness = 0.7) {
     return new T.MeshStandardMaterial({ name, color, metalness, roughness });
   }
-  const gold = finish('Gilt bronze', 0xd3a458, 0.42, 0.45);
+  const gold = finish('Gilt bronze', 0xe9b54b, 0.34, 0.42);
   const highlight = finish('Bright edges', 0xe0b75b, 0.43, 0.37);
-  const shadow = finish('Antique gold', 0x805122, 0.67, 0.37);
+  const shadow = finish('Antique gold', 0x986127, 0.51, 0.39);
   const stone = finish('Granite', 0x968276);
   const iron = finish('Iron', 0x293232, 0.63, 0.42);
   const wood = finish('Oiled larch', 0xa45528);
@@ -40,7 +40,7 @@ export function createFountain(maps = {}) {
     pose.rotation.set(tilt, yaw, 0, 'YXZ');
     pose.updateMatrix();
     geometry.applyMatrix4(pose.matrix);
-    if (!material.map) geometry.deleteAttribute('uv');
+    if (!material.map && material.name !== 'Circular paving') geometry.deleteAttribute('uv');
     if (!geometry.index) geometry.setIndex(Array.from({ length: geometry.attributes.position.count }, (_, i) => i));
     if (!batches.has(material)) batches.set(material, []);
     batches.get(material).push(geometry);

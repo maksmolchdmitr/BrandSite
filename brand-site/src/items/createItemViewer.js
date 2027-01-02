@@ -125,8 +125,38 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     },
   });
 
+  // Frame size in pixels, eye in metres, yaw and pitch in degrees,
+  // focal length in pixels and distance to the orbit centre in metres.
+  const fountainPhotos = [
+    [811, 608, 19.35882, 2.859, -13.24651, -60.1, -0.63653, 1372.50332, 23], // Fountain close-up
+    [811, 608, -17.74889, 2.86478, 18.14187, 116.51923, -0.74036, 951.88886, 26], // Along the boardwalk
+    [650, 488, -23.03493, 2.81148, -14.8924, 44.36, 5.228, 1493.95354, 66], // Across to the hall
+    [650, 488, 22.69777, 3.10979, 142.27801, 176.40372, 4.9, 795, 62], // From the square
+    [586, 440, -29.75, 2.86, 56.5, 196.55, -8.94, 465, 8], // Park benches
+    [1200, 675, -1.06, 113, 1.61, 154.7, -89.98, 1123, 113], // Aerial view
+    [1280, 504, 52.73378, 3.78752, -14.31539, -66.1, -3.74299, 428.55942, 54], // From the street
+  ];
+
   function frameFountain() {
     const aspect = camera.aspect;
+    // Approximate photo poses in pond coordinates. Keep the eye fixed
+    // on resize and vary the lens to include the photographed frame.
+    const reference = fountainPhotos[state.view - 8];
+    controls.minPolarAngle = reference ? .0001 : .035;
+    controls.maxPolarAngle = reference ? Math.PI * .535 : Math.PI * .495;
+    if (reference) {
+      const [w,h,x,y,z,yaw,pitch,focal,focus] = reference;
+      const scale = .39 * .88;
+      const a = THREE.MathUtils.degToRad(yaw);
+      const b = THREE.MathUtils.degToRad(pitch);
+      const forward = new THREE.Vector3(Math.sin(a)*Math.cos(b), Math.sin(b), Math.cos(a)*Math.cos(b));
+      initialPosition.set(x,y,z).multiplyScalar(scale);
+      initialTarget.copy(initialPosition).addScaledVector(forward,focus*scale);
+      camera.fov = Math.min(87, THREE.MathUtils.radToDeg(2*Math.atan(Math.max(h,w/aspect)/(2*focal))));
+      camera.updateProjectionMatrix();
+      controls.maxDistance = 70;
+      return;
+    }
     const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
     const preset = [
       { target: [0,.93,0], direction: [-.46,0.081,-1], distance: 6.24 },
@@ -514,11 +544,11 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
           renderer.shadowMap.autoUpdate = false;
           renderer.shadowMap.needsUpdate = true;
           floor.visible = false;
-          sky.intensity = 1.54;
+          sky.intensity = 1.88;
           sky.color.setHex(0xd0e3ff);
           key.intensity = 2.82;
-          fill.intensity = 1.18;
-          key.position.set(12,31,-13);
+          fill.intensity = 1.37;
+          key.position.set(17,29,-18);
           key.target.position.set(0,0,8);
           scene.add(key.target);
           key.shadow.camera.far = 86;
@@ -537,7 +567,6 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
           camera.updateProjectionMatrix();
           controls.enablePan = true;
           controls.maxTargetRadius = 40;
-          controls.maxPolarAngle = Math.PI * 0.495;
           frameFountain();
         } else {
           await loadGarden(url);

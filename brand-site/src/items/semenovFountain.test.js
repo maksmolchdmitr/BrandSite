@@ -30,6 +30,13 @@ test('the fountain animates the pond, all tiers and spray on one clock', async (
   assert.equal(sources.value.length, 6);
   assert.ok(sources.value.every(p => p.length()/metres > 5 && p.length()/metres < 8));
   assert.ok(model.getObjectByName('Weathered decking').isMesh);
+  const ring = model.getObjectByName('Circular paving').geometry.attributes;
+  assert.equal(ring.uv.count, ring.position.count);
+  // Both ends of the unwrapped paving must meet on a whole tile repeat.
+  const seam = ring.uv.count/2 - 1;
+  assert.ok(ring.uv.getX(seam) > 1 && Number.isInteger(ring.uv.getX(seam)));
+  assert.equal(ring.uv.getX(0), 0);
+  assert.ok(ring.uv.getY(seam+1) > ring.uv.getY(0));
   assert.ok(model.getObjectByName('Foliage').isInstancedMesh);
   assert.ok(model.getObjectByName('Roundwood').isMesh);
   assert.ok(model.getObjectByName('Cultural centre').isMesh);

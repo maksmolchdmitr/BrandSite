@@ -87,6 +87,15 @@
                 <option value="5">{{ $t('items.hallView') }}</option>
                 <option value="6">{{ $t('items.entranceView') }}</option>
                 <option value="7">{{ $t('items.parkView') }}</option>
+                <optgroup :label="$t('items.photoViews')">
+                  <option value="8">{{ $t('items.jetsView') }}</option>
+                  <option value="9">{{ $t('items.walkView') }}</option>
+                  <option value="10">{{ $t('items.wingView') }}</option>
+                  <option value="11">{{ $t('items.squareView') }}</option>
+                  <option value="12">{{ $t('items.alleyView') }}</option>
+                  <option value="13">{{ $t('items.aerialView') }}</option>
+                  <option value="14">{{ $t('items.streetView') }}</option>
+                </optgroup>
               </select>
               <button class="soundButton" :aria-label="$t(soundLabel)" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
                 :aria-expanded="volumeOpen"

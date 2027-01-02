@@ -24,12 +24,12 @@ export function shoreline(pad = 0) {
 
 export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,wood,globe}) {
   const {sin,cos,PI} = Math;
-  const path = finish('Rose paving',0xfff0ec);
-  const grass = finish('Lawns',0x9aca60);
+  const path = finish('Rose paving',0xf9dfcd);
+  const grass = finish('Lawns',0x8db451);
   const plank = finish('Weathered decking',0xf3f3ff);
   const timber = finish('Timber fascia',0xb6b9b8);
   const asphalt = finish('Road surface',0xafc5d6);
-  const ochre = finish('Canopy',0xdab43d);
+  const ochre = finish('Canopy',0xd3c458);
   const bark = finish('Trunks',0xc0c6d1);
   const pale = finish('Limewash',0xe8e5da);
   const trim = finish('Stone coping',0xb3ada4);
@@ -141,7 +141,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
       if (i===4) fascia(left,z-s*.33,right,z-s*.33,.064,y-.045);
       box(board,mid,y-.029,z,width+.06,.058,.768);
       box(iron,mid,y-.065,z-s*.376,width,.026,.02);
-
+      box(gap,mid,y+.002,z+s*.359,width,.006,.047);
     }
     rail(-32.7,s*15.19,left,s*15.19);
     rail(right,s*15.19,32.7,s*15.19);
@@ -168,20 +168,32 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     }
     for (const k of [-1,1]) rail(s*35.89,k*6.63,s*35.89,k*12);
     for(const x of [-15.3,-3.87,7.56]) bench(x,s*19.22,s);
+    if(s>0) bench(18.86,19.22,s);
     for(const x of [-13.32,-1.89,9.54,20.97]) lamp(x,s*19.33);
-    lamp(42*s,s*17.84,true);
-    // Yellow circular swing shelters at either end.
-    const x = 44.6*s;
-    disk(ochre,x,top+3.1,0,3.54,.12,48);
-    add(ochre,new T.CylinderGeometry(.13,3.54,.48,36),x,top+3.39,0);
-    for (let j=0;j<8;j++) {
-      const a = j*PI/4;
-      const px = x+sin(a)*3.12,pz = cos(a)*3.12;
-      disk(iron,px,top+1.54,pz,.046,3.08,8);
-      if (j%2) continue;
-      const b = a+PI/8;
-      box(wood,x+2.8*sin(b),top+.52,2.8*cos(b),1.53,.1,.48,b);
-      for(const da of [-.24,.24]) disk(iron,x+2.87*sin(b+da),top+1.8,2.87*cos(b+da),.016,2.56,6);
+    lamp(41*s,-s*16.85,true);
+    // From above the yellow canopy is elongated parallel to the short bank.
+    // The street panorama shows suspended timber seats with high slatted backs.
+    const sx = 44.6*s;
+    const sz = s>0 ? -.38 : 2.4;
+    add(ochre,new T.CylinderGeometry(1,1,.105,48).scale(1.86,1,3.98),sx,top+2.86,sz);
+    add(ochre,new T.CylinderGeometry(.13,1,.21,48).scale(1.86,1,3.98),sx,top+3.01,sz);
+    for(const k of [-1,1]) {
+      for(const dz of [-2.84,0,2.84]) {
+        disk(iron,sx+1.17*k,top+1.43,sz+dz,.066,2.86,10);
+        disk(iron,sx+1.17*k,top+.035,sz+dz,.112,.07,10);
+      }
+      for(const side of [-1,1]) {
+        const x=sx+.77*k, z=sz+side*1.41;
+        for (let i=0;i<5;i++) {
+          box(wood,x+k*(i-2)*.108,top+.52,z,.093,.055,1.66);
+          box(wood,x-k*(.26+.021*i),top+.604+i*.108,z,.058,.094,1.66);
+        }
+        for(const dz of [-.77,.77]) {
+          const u=z+dz;
+          line(iron,[[x+k*.235,top+.5,u],[x,top+.77,u],[x,top+2.85,u]],.017,4);
+          line(iron,[[x+k*.24,top+.48,u],[x-k*.26,top+.48,u],[x-k*.37,top+1.06,u]],.029,6);
+        }
+      }
     }
   }
   const trees = [];
@@ -192,7 +204,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     if (r<1 || trees.some(t=>Math.hypot(t.x-x,t.z-z)<1.76)) return;
     const y = top+(clipped ? h : Math.max(h,r*1.83+1.24));
     trees.push({x,y,z,r,clipped});
-    if (clipped) box(bark,x,top+.012,z,1.28,.026,1.28);
+    if (clipped) box(grass,x,top+.012,z,1.76,.026,1.76);
     lathe(bark,[[r*.086,1],[r*.065,top+.28],[r*.04,y]],9,x,z);
     if (!clipped) disk(pale,x,top+.54,z,r*.069,1.08,9);
     for(let i=0;i<6;i++) {
@@ -204,23 +216,55 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   for(const s of [-1,1]) {
     for(const x of [-18.65,-7.22,4.21,15.64,27.07]) {
       if ((x===15.64 && s===-1) || (x===27.07 && s===-1)) continue;
-      const rad = 1.69+rand()*.38;
-      tree(x,s*19.52,2.06+rad*.75,rad,true);
+      const rad = x===27.07 && s>0 ? 1.28 : 2.02+rand()*.39;
+      tree(x,s*19.52,1.67+rad*.68,rad,true);
     }
-    for (const z of [-8,8]) tree(41*s,z,3.2,1.52,true);
+    for (const z of [-8,8]) tree(40*s,z,2.96,2.08,true);
     box(trim,0,top-.04,s*24.94,98,.12,.17);
   }
   box(grass,0,top+.02,-23.14,52,.065,3.53);
   box(grass,1,top+.02,23.14,27,.065,3.54);
   box(grass,27,top+.02,23.14,19,.065,3.54);
   box(grass,-48,top+.02,11.38,1.93,.065,9.9);
-  for (let i=0;i<12;i++) tree(-24+i*4.38,-23+rand(),3.6+rand()*4.6,1.92+rand()*1.38,false);
+  for(const x of [-23.8,-19.7,-8.7,-1.4,11.63,15.2]) {
+    tree(x,-23+rand(),6.48+rand()*1.6,2.37+rand()*.99,false);
+  }
+  // The gaps between whitewashed trunks contain low planting, not a row
+  // of mature trees. Keep the bushes below the canopy sightline.
+  const hedge=finish('Roadside hedge',0x4c6a2c);
+  for(let i=0;i<78;i++) {
+    const x=-25+i*.61;
+    for(let j=0;j<4;j++) orb(hedge,x+.43*rand(),1.52+.42*rand(),-22.61-.82*rand(),
+      .43+rand()*.39,.51+rand()*.32,.56);
+  }
   for (let i=0;i<5;i++) tree(-12+i*2.69,24+rand(),6+rand()*3.4,2.34+rand()*1.4,false);
 
-  tree(28,23,4.65,2.66,false);
+  tree(28,22.58,2.55,1.38,true);
   const park = finish('Park grass',0x8bc270);
   slab(park,rectangle(128,114),rectangle(49,25),1.01,1.3);
-  box(asphalt,0,1.068,-29.3,207,.12,8.52);
+  box(asphalt,0,1.068,-29.3,156,.12,8.52);
+  box(asphalt,55,1.069,-13,11.8,.12,58);
+  const chalk=finish('White kerbstones',0xf3ecd1);
+  const black=finish('Painted kerbstones',0x4b4d46);
+  for(let i=0;i<47;i++) box(i%2?chalk:black,i-21.5,1.205,-25.03,.993,.178,.182);
+  for(let i=0;i<37;i++) box(trim,49.05,1.206,i-19,.19,.175,.99);
+  // Summer street view, sign beside the spruce and the road junction.
+  const blue=finish('Crossing blue',0x104dad);
+  const yellow=finish('Reflective surround',0xd3ed39);
+  for(const [x,z,yaw] of [[22,-23.95,PI/2],[-39,-23.32,-PI/2]]) {
+    disk(iron,x,2.68,z,.038,3.12,8);
+    box(yellow,x,4.14,z,.83,.83,.057,yaw);
+    for(const k of [-1,1]) {
+      box(blue,x+k*.033,4.14,z,.672,.672,.018,yaw);
+      const triangle=new T.Shape([new T.Vector2(-.3,-.25),new T.Vector2(.3,-.25),new T.Vector2(0,.27)]);
+      add(chalk,new T.ShapeGeometry(triangle),x+k*.048,4.14,z,yaw*k);
+      const m=x+k*.057;
+      orb(iron,m,4.226,z,.029);
+      line(iron,[[m,4.19,z],[m,4.082,z-.022],[m,3.99,z+.083]],.016,3);
+      line(iron,[[m,4.082,z-.022],[m,3.99,z-.109]],.016,1);
+      for(let j=-2;j<3;j++) box(iron,m,3.957,z+j*.088,.012,.033,.053);
+    }
+  }
   box(asphalt,-55,1.066,0,9,.12,180);
   box(path,0,1.133,-37.4,116,.12,7.36);
   box(park,-20.3,1.136,52.7,62,.28,60);
@@ -228,20 +272,36 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   box(path,9,1.184,45.4,9,.2,12.4);
   box(path,20,1.183,85.3,65,.2,5);
   box(park,39.3,1.288,72.4,23.1,.066,17.1);
-  box(asphalt,0,1.146,92,124,.12,10);
+  box(finish('Town square',0xb7d2ef),0,1.146,119,124,.12,63);
+  for(let i=0;i<33;i++) box(i%2?ochre:black,7.8+i*1.48,1.237,87.79,1.477,.145,.2);
+  for(const z of [94.2,99.4]) box(chalk,26,1.21,z,57,.01,.084);
+  for(const x of [3,5.6,8.2,10.8,13.4,16,18.6,21.2,23.8,26.4,29,31.6,34.2,36.8,39.4,42,44.6,47.2]) box(chalk,x,1.211,96.8,.075,.009,5.2);
+  for(const x of [38.7,40.5,42.3]) {
+    disk(iron,x,4.9,82,.035,7.25,8);
+    orb(chalk,x,8.58,82,.056);
+  }
   box(asphalt,61.86,1.121,52.4,5.76,.12,61);
-  for(const z of [-18,-11,-4,4,11,18]) tree(-48,z,4.29,1.89,true);
-  for(const z of [-18,-10,11,19]) tree(47,z,4.04,1.88,true);
-  tree(5.2,26.8,8.68,3.26,false);
+  for(const p of [[-48,9],[-49,15],[-47,20],[-44,24],[-41,26],[-39,29]]) tree(...p,8.8,4.52,false);
+  for(const x of [-29,-24,-20,-16,-11,-6,-2,3]) tree(x,73+rand()*7,8+rand()*3,4.62,false);
+  tree(2,26.4,8.68,3.26,false);
   tree(-9.45,21.9,7.28,3.81,false);
   buildPerimeter({add,box,orb,disk,line,finish,iron});
   buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,globe,wood,bark,top});
   // The tall, irregular row behind the clipped trees is visible from
   // both staircases. Keep the unrecorded street frontage open.
-  for(const [x,z,h,r] of [[48,-21,9,3.87],[43,-24,8.67,4.1],[39,-21,6.56,3.21],
-    [54,-19,8.71,3.61],[62,-14,8.16,4.26],[59,-6,6.64,3.41],[-47,13,8,4.32],
+  for(const [x,z,h,r] of [[45,-37,10,3.87],[41,-38,8.67,4.1],[38,-37,6.56,3.21],
+    [54,-37,8.71,3.61],[61,-38,8.16,4.26],[65,-30,8.7,3.78],[66,-22,10.26,4.7],[64,-17,7.12,3.28],[67,-26,8.43,3.92],[-47,13,8,4.32],
     [-46,21,8.31,4.15],[-47,26,8.47,3.89],[-40,24,7.2,3.34],[-36,25,8.11,4.55]]) {
     tree(x,z,h,r,false);
+  }
+  for(const [x,z,h,r] of [[48,-37,11,4.91],[34,-39,8,4.12],[28,-40,9,4.1],[22,-38,7.8,3.57],
+    [-46,7,9.3,4.63],[-45,17,8,3.76],[-44,31,9.51,4.59],[-40,38,7.65,4.16],
+    [55.65,66.8,9.5,4.38],[55,71.5,8,3.8],[68,67,9.5,4.38],[70,72,8.35,4.6],[67,77,8.67,4.15],[64,81,8.5,4.18]]) {
+    tree(x,z,h,r,false);
+  }
+  // Dense low foliage beneath the mature rows at the end of the park.
+  for(let i=0;i<27;i++) {
+    trees.push({x:-49+rand()*1.37, y:1.75+rand()*.71, z:6+i*1.36, r:1.3+rand()*.53, shrub:true});
   }
   const canopy = treeCrowns(trees,rand,finish,orb);
   // Diffuse occlusion immediately below the trunks, benches and hedgerows.
@@ -250,6 +310,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   contacts.add(canopy);
   const spots = trees.map(t => [t.x,t.z,t.r*1.62,t.r*1.62,t.clipped?1.297:1.335]);
   for(const s of [-1,1]) for(const x of [-15.3,-3.87,7.56]) spots.push([x,s*19.22,4.9,1.6,1.296]);
+  spots.push([18.86,19.22,4.9,1.6,1.296]);
   const occlusion = new T.InstancedMesh(new T.PlaneGeometry(),
     new T.ShaderMaterial({
       transparent:true, depthWrite:false,

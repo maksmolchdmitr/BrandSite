@@ -3,10 +3,10 @@ import * as T from 'three';
 // Rectified to the pond axes from OSM way 114688965. [west,east,near,far]
 // are local x and z bounds in metres. Include the portico in the exclusion zone.
 export const hallFootprint = [
-  [14,28,27,39], [44,58.4,25.8,51], [28,44,36,60.6],
-  [10,28,38,51], [5.3,10,39.8,50.4], [12.4,25.9,50.4,80],
+  [14,28,27,38], [44,58.4,25.8,51], [28,44,36,60.6],
+  [11,28,38,51], [5.3,10,39.8,50.4], [12.4,25.9,50.4,80],
   [25.9,28,51,60.6], [42.4,52.4,51,63.5], [10.5,29,80,86],
-  [11.2,16.3,29,38],
+  [10.3,14,34.4,38],
 ];
 
 export function hallClearance(x,z) {
@@ -17,12 +17,12 @@ export function hallClearance(x,z) {
 export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
   const pale = finish('Window frames',0xfbf9ee);
   const {sin,cos,PI}=Math;
-  const ochre=finish('Cultural centre',0xffe6a1);
-  const white=finish('Lime render',0xfffaeb);
-  const roof=finish('Roofing',0x8292a1,.35,.55);
+  const ochre=finish('Cultural centre',0xffedb5);
+  const white=finish('Lime render',0xfff9ec);
+  const roof=finish('Roofing',0xaeb8c3,.35,.55);
   const zinc=finish('Zinc',0x747881,.51,.42);
   const base=finish('Block masonry',0x514b47);
-  const glass=finish('Window glass',0x465b68,.33,.2);
+  const glass=finish('Window glass',0x687780,.26,.28);
   const door=finish('Door',0x473b32);
 
   const gold=finish('Gilded leaves',0xf3b933,.42,.35);
@@ -58,18 +58,34 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
     }
     box(zinc,x,ground+h+pitch+.09,z,length,.13,.18,yaw);
   }
-  wing(0,ochre,9.85,1.51);
+  // The grey hipped roof visible from above belongs to the low extension.
+  // The taller three-window wall starts another eleven metres inland.
+  wing(0,white,3.55);
+  const hip = new T.BufferGeometry();
+  const a=[13.68,4.94,26.67], b=[28.32,4.94,26.67];
+  const c=[28.32,4.94,38.13], d=[13.68,4.94,38.13];
+  const e=[18.8,6.25,32.4], f=[23.2,6.25,32.4];
+  hip.setAttribute('position',new T.Float32BufferAttribute(
+    [a,e,b, b,e,f, b,f,c, c,f,d, d,f,e, d,e,a].flat(),3));
+  hip.computeVertexNormals();
+  add(roof,hip);
+  for(const [p,q] of [[a,e],[b,f],[c,f],[d,e],[e,f]]) line(zinc,[p,q],.044,1);
+  box(base,19.5,6.25,32.4,.33,.75,.32);
+  box(zinc,19.5,6.67,32.4,.48,.12,.48);
+  for(const x of [14.3,27.7]) line(zinc,[[x,4.87,26.7],[x,4.55,26.85],[x,1.48,26.86]],.053,5);
   wing(1,white,10.6);
   wing(2,ochre,7.65,2.4);
-  wing(3,ochre,10.85);
+  wing(3,ochre,10.35,1.55);
+  box(ochre,27.94,12.5,44.5,.24,2.4,13.3);
+  box(zinc,27.94,13.74,44.5,.31,.06,13.5);
   wing(4,white,4.55,1.03);
   wing(5,ochre,10.81,1.22,true);
   wing(6,ochre,8.02);
   wing(7,white,10.9);
-  wing(9,white,3.8,.99);
+  wing(9,white,3.38,.58);
   // Walls rising above the lower pitched roofs.
-  box(ochre,34.2,8.54,48.2,12.3,12.87,13.4);
-  box(zinc,34.2,15.02,48.2,12.47,.12,13.61);
+  box(ochre,34.2,7.16,48.2,12.3,11.31,13.4);
+  box(zinc,34.2,12.86,48.2,12.47,.12,13.61);
   box(white,19.15,7.56,80.09,13.63,12.63,.34);
   box(zinc,19.15,13.91,80.09,13.79,.084,.47);
   function windowAt(x,z,y,yaw,w=1.8,h=1.74,transom=true) {
@@ -83,24 +99,27 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
     if (transom) part(pale,0,h*.194,.156,w,.071,.07);
     part(pale,0,-h/2-.077,.14,w+.32,.105,.32);
   }
-  for(const x of [15.84,19.25,22.69,26.13]) {
-    for(const y of [6.06,9.55]) windowAt(x,27,y,PI,1.73,1.68);
-    box(ochre,x+1.6,6.51,26.95,.28,9.02,.16);
+  for(const x of [15.71,20.56,25.32]) {
+    windowAt(x,38,9.82,PI,1.91,1.46);
+    windowAt(x,38,6.23,PI,1.98,1.86);
+    box(ochre,x+2.35,6.51,37.95,.35,9.84,.16);
   }
-  box(pale,17.92,2.63,26.9,1.61,2.7,.19);
-  box(iron,17.92,2.59,26.77,.035,2.58,.04);
+  box(pale,12.35,2.63,34.3,1.61,2.7,.19);
+  box(iron,12.35,2.59,34.18,.035,2.58,.04);
   box(door,29.24,2.54,35.88,2.16,2.56,.25);
-  for(const x of [14.5,27.56,44.38,57.94]) {
-    const z=x<30?26.73:25.51;
+  for(const x of [11.5,27.56,44.38,57.94]) {
+    const z=x<30?37.73:25.51;
     line(zinc,[[x,11.16,z],[x,10.85,z-.19],[x,10.4,z],[x,1.8,z],[x,1.54,z-.24]],.063,12);
     for(let i=2;i<=10;i+=2) disk(base,x,i,z,.081,.05,8);
   }
-  for(const x of [18.1,24.5,32.4,40.5]) {
-    const z=x<28?24.97:33.7, y=x<28?11.8:9.78;
+  for(const x of [20.55]) {
+    const z=38.85, y=12.18;
     const front=new T.Shape([new T.Vector2(-.52,0),new T.Vector2(.52,0),new T.Vector2(0,.81)]);
     add(door,new T.ExtrudeGeometry(front,{depth:2.4,bevelEnabled:false}),x,y,z+1.93);
     for(const s of [-1,1]) add(roof,new T.BoxGeometry(1.12,.09,2.54).rotateZ(-s*.99),x+s*.31,y+.42,z+3.07);
   }
+  box(zinc,32.8,10.15,41.8,2.1,.42,.8);
+  box(roof,32.8,10.41,41.8,2.42,.09,.96);
   for (const z of [55.2,58.94,62.63,66.34,70.1,73.85,77.57]) {
     for (const y of [4.08,9.76]) windowAt(25.9,z,y,PI/2,1.91,2.66);
   }
@@ -129,6 +148,18 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
   for(const [x,w] of [[11.01,.88],[23.36,5]]) {
     for(let j=0;j<=4;j++) box(iron,x+(j/4-.5)*w,2.85,84.84,.045,1.13,.05);
     for(let j=0;j<4;j++) box(iron,x,2.47+j*.31,84.84,w,.043,.043);
+  }
+  // The notice board under the portico is recessed. Represent its framed
+  // panes without inventing event titles.
+  box(zinc,15.97,3.68,80.34,6.26,2.57,.14);
+  box(glass,15.97,3.68,80.43,6.1,2.41,.05);
+  for(let i=0;i<5;i++) {
+    const x=13.58+1.19*i;
+    box(pale,x,3.66,80.49,1.08,2.18,.025);
+    box([brick,zinc,glass][i%3],x,3.46,80.52,.98,1.33,.012);
+  }
+  for(const x of [11,25.72]) {
+    line(iron,[[x,2.28,85],[x,3.26,85],[x,3.26,83.8]],.038,4);
   }
   box(door,21.96,3.58,80.25,4.23,2.72,.24);
   for(let j=0;j<4;j++) {
@@ -163,7 +194,7 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
     };
     for(const [x,y,r] of [[13.53,9.94,.37],[19.79,9.94,.37],[21.98,11.82,.57],[23.13,12.14,.67],
       [24.46,12.1,.64],[24.96,11,.62],[24.94,9.9,.55],[24.48,8.92,.67],[23.81,8.46,.39]]) {
-      for(let i=0;i<11;i++) leaf(x,y,i*2*PI/11,r*1.28,i%2?'#cc331e':'#f3b326');
+      for(let i=0;i<15;i++) leaf(x,y,i*2*PI/15,r*(1.15+.22*cos(i*3)),i%2?'#cc331e':'#b3751b');
       for(let i=0;i<6;i++) {
         const a=i*PI/3;
         ctx.beginPath();ctx.arc(x+sin(a)*.32*r,-y+cos(a)*.32*r,r*.18,0,PI*2);

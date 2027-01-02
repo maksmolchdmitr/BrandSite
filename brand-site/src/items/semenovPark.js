@@ -23,10 +23,12 @@ function inWalk(x,z) {
 export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,globe,wood,bark,top}) {
   const {sin,cos,PI}=Math;
   const [cx,cz]=centre;
+  const bricks=finish('Park paving',0xa5abbf);
+  const seat=finish('Park benches',0x73523d);
   const dirt=finish('Garden soil',0x584732);
   const leaf=finish('Perennial foliage',0x407227);
-  const pine=finish('Spruce',0x1e3c33);
-  const tips=finish('New growth',0x3e6154);
+  const pine=finish('Spruce',0x263936);
+  const tips=finish('New growth',0x46534a);
   // Randomised branch fans taper away from the stem. Draw the needles in
   // shared alpha maps so the distant conifers keep a fine silhouette.
   if(typeof document!=='undefined') {
@@ -57,18 +59,23 @@ export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,glob
     for(let i=1;i<points.length;i++) {
       const [x,z]=points[i-1],[u,v]=points[i];
       const length=Math.hypot(u-x,v-z);
-      box(path,(x+u)/2,ground-.047+j*.003,(z+v)/2,2.38,.096,length+.26,Math.atan2(u-x,v-z));
-      if(i<points.length-1) disk(path,u,ground-.047+j*.003,v,1.19,.095,24);
+      box(bricks,(x+u)/2,ground-.047+j*.003,(z+v)/2,2.38,.096,length+.26,Math.atan2(u-x,v-z));
+      if(i<points.length-1) disk(bricks,u,ground-.047+j*.003,v,1.19,.095,24);
     }
   }
-  add(path,new T.RingGeometry(ring-1.42,ring+1.42,112),cx,ground+.017,cz,0,-PI/2);
+  // Unwrap along the circumference so the brick courses follow the walk.
+  const circle=new T.RingGeometry(ring-1.74,ring+1.68,144);
+  for(let i=0;i<circle.attributes.uv.count;i++) {
+    circle.attributes.uv.setXY(i,32*(i%145)/144,i<145?0:1.78);
+  }
+  add(finish('Circular paving',0xa5abbf),circle,cx,ground+.017,cz,0,-PI/2);
   // A low border of perennials around the curved walk.
   for(let i=0;i<148;i++) {
-    const a=2*PI*i/148, r=ring-1.84+rand()*.32;
+    const a=2*PI*i/148, r=ring-2.34+rand()*.32;
     if(Math.abs(Math.cos(a*2))<.32) continue;
     const x=cx+sin(a)*r,z=cz+cos(a)*r;
     orb(dirt,x,ground,z,.42,.055,.42);
-    for(let j=0;j<4;j++) orb(leaf,x+.2*rand(),ground+.09,z+.2*rand(),.115,.21+rand()*.18,.092,a+j,.67);
+    for(let j=0;j<4;j++) orb(leaf,x+.2*rand(),ground+.09,z+.2*rand(),.059,.11+rand()*.15,.052,a+j,.67);
   }
   function globeLamp(x,z) {
     disk(iron,x,top+1.66,z,.041,3.32,10);
@@ -80,16 +87,22 @@ export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,glob
     for (const shift of [-.29,0,.29]) {
       const a=i*PI/2+shift, r=ring+1.25;
       const pos=(u,y,v)=>[cx+sin(a)*(r+v)+u*cos(a),ground+y,cz+cos(a)*(r+v)-u*sin(a)];
-      for(let j=-2;j<=2;j++) box(wood,...pos(0,.485,j*.1),2.02,.051,.09,a);
+      for(let j=-2;j<=2;j++) box(seat,...pos(0,.485,j*.1),2.26,.066,.094,a);
       for(const s of [-1,1]) {
         for(const k of [-1,1]) line(iron,[pos(s*.81,.01,k*.24),pos(s*.81,.17,k*.135),
           pos(s*.81,.36,k*.19),pos(s*.81,.45,k*.226)],.032,8);
         box(iron,...pos(s*.81,.42,0),.052,.074,.51,a);
       }
       add(iron,new T.CylinderGeometry(.212,.155,.59,4).rotateY(PI/4),...pos(1.37,.315,0),a);
-      disk(dirt,...pos(1.37,.612,0),.14,.015,8);
+      box(iron,...pos(1.37,.62,0),.378,.031,.378,a);
+      box(dirt,...pos(1.37,.635,0),.298,.012,.298,a);
+      for(const k of [-1,1]) {
+        box(iron,...pos(1.37+.2*k,.34,0),.03,.674,.033,a);
+        box(iron,...pos(1.37+.2*k,.021,0),.048,.042,.41,a);
+        line(iron,[pos(.81*k,.41,.135),pos(.81*k,.22,.025),pos(.81*k,.28,-.056),pos(.81*k,.34,.002)],.016,6);
+      }
     }
-    const a=i*PI/2+.5;
+    const a=i*PI/2-.5;
     globeLamp(cx+12*sin(a),cz+12*cos(a));
   }
   for(const p of [[-25,28],[-19.8,28],[-37.8,36],[-6.3,32.7],[-9.4,66],[-39.5,65]]) globeLamp(...p);
@@ -109,9 +122,9 @@ export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,glob
     if (hallClearance(x,z)<h*.23+.48) return;
     disk(bark,x,top+h*.48,z,.103,h*.96,12);
     for(let j=0;j<23;j++) {
-      const t=j/23, r=.22*h*(1-t**1.25);
+      const t=j/23, r=.225*h*(1-t**1.53);
       for(let i=0;i<10;i++) {
-        const a=i*PI/5+j*2.39+rand()*.21, l=r*(.66+.36*rand());
+        const a=i*PI/5+j*2.39+rand()*.21, l=r*(.61+.45*rand());
         const y=top+.63+t*(h-.51);
         const dir=new T.Vector3(sin(a),-.17+.8*t+rand()*.38,cos(a)).normalize();
         const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir);
@@ -124,5 +137,5 @@ export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,glob
       }
     }
   }
-  for(const [x,z,h] of [[31,76,8.8],[36,75.4,7.7],[41,75.2,8.23],[39.7,23.1,5.1]]) spruce(x,z,h);
+  for(const [x,z,h] of [[30.5,76,11.8],[35.8,76.4,8.8],[41,75.2,9.97],[35.25,24.4,5.8],[21,-22.3,5.26],[7.3,-23.32,4.41],[-17,26.8,5.68]]) spruce(x,z,h);
 }

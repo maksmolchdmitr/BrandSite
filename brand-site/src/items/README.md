@@ -45,6 +45,14 @@ scroll or pinch to zoom, or use the shared keyboard/gamepad controls. The view
 selector offers the waterline, bowls, pond, boardwalk, overhead view, two sides
 of the cultural centre and the park. Reset returns to the fountain.
 
+Seven additional camera positions approximate six photographs and the
+[street panorama](https://yandex.ru/maps/org/fontan/59941414015/?l=stv%2Csta&ll=44.491766%2C56.788045&panorama%5Bdirection%5D=48.973284%2C-4.443564&panorama%5Bfull%5D=true&panorama%5Bpoint%5D=44.490677%2C56.787946&panorama%5Bspan%5D=118.492656%2C60.000000&z=16.76).
+The two banks, the entrance, the circular path and the aerial view use the
+reference image dimensions and an estimated focal length. At other aspect
+ratios the viewer adjusts the field of view while keeping the camera position.
+Street imagery was used for visual comparison only. Camera poses, tree
+locations and architectural details are estimates from several dates.
+
 The sound button is off by default. Hold it or press Down Arrow for level
 control. The water loop is generated ambience from Sound, high-pass filtered,
 levelled and crossfaded over two seconds. It starts only on request, follows

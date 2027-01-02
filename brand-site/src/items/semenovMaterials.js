@@ -24,14 +24,18 @@ export async function loadSurfaces(urlFor, onProgress) {
 // across adjacent pieces to keep the direction and scale of their grain.
 const surfaces = {
   'Roofing': ['plaster',.3,.24,3.8],
-  'Weathered decking': ['deck', .93, .41, 2.45],
+  'Weathered decking': ['deck', .93, .41, 2.12, 'along'],
   'Deck nosing': ['deck', .89, .41, 2.23, 'along'],
   'Timber fascia': ['deck', .84, .39, 1.94],
   'Roundwood': ['deck', .78, .35, 2.18],
+  'Town square': ['road', .19,.19,3.8],
   'Road surface': ['road', .25, .25, 1.67],
   'Trunks': ['bark', .79, .53, 1.15],
   'Lawns': ['soil', .24, .24, 1.21],
   'Park grass': ['soil', .15, .15, .95],
+  'Circular paving': ['paving',1,1,2.38,'polar'],
+  'Park paving': ['paving', .52,.52,2.38],
+  'Park benches': ['deck', .72,.36,2.18,'along'],
   'Rose paving': ['paving', .38, .52, 2.84],
   'Cultural centre': ['plaster', .21, .21, 3.75],
   'Lime render': ['plaster', .22, .22, 3.77],
@@ -66,34 +70,36 @@ export function applySurface(geometry,material,maps) {
       shader.fragmentShader = 'varying vec3 timberPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 st = abs(timberPos.zx);
-        if (st.x < 15.1 || (st.y>32.8 && st.x<16.)) st=st.yx;
+        if (st.y>32.8 && st.x<14.) st=st.yx;
         float b = st.y/.165;
         float w = clamp(fwidth(b),.002,.5);
         float dist = abs(fract(b+.5)-.5);
-        float seam = 1.-smoothstep(.015-w*.5,.025+w*.5,dist);
+        float seam = 1.-smoothstep(.022-w*.5,.033+w*.5,dist);
         float visibility = 1.-smoothstep(.18,.5,w);
         float pin = length(vec2((fract(b)-.29)*.165,abs(st.x-16.6)-1.31));
         float fixings = 1.-smoothstep(.005,.011,pin);
-        diffuseColor.rgb *= 1.-visibility*(seam*.82+fixings*.63);
+        diffuseColor.rgb *= 1.-visibility*(seam*.93+fixings*.63);
       `);
     };
   }
   const def = surfaces[material.name];
   if (!def || !maps[def[0]]) return;
   const [key,u,v,gain,orientation] = def;
-  const { position:p, normal:n } = geometry.attributes;
-  const coords = new Float32Array(p.count*2);
-  for (let i=0; i<p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const top = Math.abs(n.getY(i))>.65;
-    let a = top || Math.abs(n.getZ(i)) > .65 ? x : z;
-    let b = top ? z : y;
-    if (key === 'deck' && top && Math.abs(x)>32 && Math.abs(z)<14) [a,b]=[b,a];
-    if (orientation === 'along') [a,b]=[b,a];
-    coords[2*i]=a*u;
-    coords[2*i+1]=b*v;
+  if (orientation !== 'polar') {
+    const { position:p, normal:n } = geometry.attributes;
+    const coords = new Float32Array(p.count*2);
+    for (let i=0; i<p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const top = Math.abs(n.getY(i))>.65;
+      let a = top || Math.abs(n.getZ(i)) > .65 ? x : z;
+      let b = top ? z : y;
+      if (key === 'deck' && top && Math.abs(x)>32 && Math.abs(z)<14) [a,b]=[b,a];
+      if (orientation === 'along') [a,b]=[b,a];
+      coords[2*i]=a*u;
+      coords[2*i+1]=b*v;
+    }
+    geometry.setAttribute('uv',new T.BufferAttribute(coords,2));
   }
-  geometry.setAttribute('uv',new T.BufferAttribute(coords,2));
   if (!material.map) {
     material.map = maps[key];
     material.bumpMap = maps[key];
@@ -193,7 +199,7 @@ export function treeCrowns(trees,rand,finish,orb) {
       diffuseColor.rgb *= .4+leaf*leaf*2.7;
     `);
   };
-  const count = t => Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?465:510) : 142;
+  const count = t => !t.shrub && Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?465:510) : 142;
   const canopy = new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,trees.reduce((v,t)=>v+count(t),0));
   canopy.name = 'Foliage';
   canopy.castShadow = canopy.receiveShadow = true;
@@ -202,31 +208,32 @@ export function treeCrowns(trees,rand,finish,orb) {
   let idx=0;
   for (const tree of trees) {
     const {x,y,z,r,clipped} = tree;
-    const height = clipped ? .57 : 1.02+rand()*.64;
+    const height = clipped ? .58 : tree.shrub ? .76 : 1.01+rand()*.44;
     const tilt=(rand()-.5)*.24;
     const hue=.9+rand()*.34;
     const lobes=[];
     for (let j=0;j<18;j++) {
       const a=j*2.4, b=(j+.5)/9-1, s=Math.sqrt(1-b*b);
-      const radius=clipped ? .63 : .49+rand()*.23;
+      const radius=clipped ? .684 : .55+rand()*.19;
       const dx=s*radius*Math.sin(a), dz=s*radius*Math.cos(a);
-      lobes.push([dx,b*radius,dz]);
-      orb(inside,x+r*dx*.92,y+r*height*b*radius*.92,z+r*dz*.92,r*.29,r*height*.28,r*.28);
+      const dy=clipped?Math.max(-.295,b*radius):b*radius;
+      lobes.push([dx,dy,dz]);
+      orb(inside,x+r*dx*.92,y+r*height*dy*.92,z+r*dz*.92,r*.339,r*height*.32,r*.339);
     }
     for (let i=0;i<count(tree);i++) {
       const [cx,cy,cz]=lobes[i%lobes.length];
       const a=rand()*Math.PI*2, b=2*rand()-1, s=Math.sqrt(1-b*b);
-      const l=clipped ? .31+rand()*.08 : .27+rand()*.22;
+      const l=clipped ? .3+rand()*.059 : .29+rand()*.17;
       const dx=cx+s*l*Math.sin(a), dy=cy+l*b, dz=cz+s*l*Math.cos(a);
       const size=r*(.31+.22*rand())*(count(tree)<300?1.24:1);
-      dummy.position.set(x+r*(dx+dy*tilt),y+r*height*dy,z+r*dz);
+      dummy.position.set(x+r*(dx+dy*tilt),y+r*height*(clipped?Math.max(-.48,dy):dy),z+r*dz);
       dummy.rotation.set((rand()-.5)*1.95,Math.atan2(dx,dz)+rand()*1.7-.85,rand()*6.28,'YXZ');
       dummy.scale.set(size,size*(clipped ? .84 : 1.04),size);
       dummy.updateMatrix();
       canopy.setMatrixAt(idx,dummy.matrix);
       const sun = Math.max(0, -.54*dx+.71*dy+.45*dz);
       const shade = (.58+rand()*.63)*(.69+sun*1.08+dy*.31);
-      color.setRGB(shade*hue*.79,shade*1.02,shade*(2.16-hue*.33));
+      color.setRGB(shade*hue*(clipped?1.06:.68),shade*(clipped?1.15:.94),shade*(1.9-hue*.38));
       canopy.setColorAt(idx++,color);
     }
   }

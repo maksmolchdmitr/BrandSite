@@ -38,22 +38,24 @@ const pondShader = {
       float ring = sin(38.*r-5.8*t+w1*.4)*exp(-abs(r-2.)*1.7);
       vec2 slope = vec2(w2*.5+w3*.26+ring*.8, w1*.54+w3*.37+ripple+ring*.6);
       vec4 reflected = texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.006,.021));
-      vec3 deep = vec3(.022,.042,.032);
+      vec3 deep = vec3(.019,.028,.012);
       vec3 sky = vec3(.19,.25,.27);
       float facing = abs(normalize(cameraPosition - vec3(p.x,0.,-p.y)*.39).y);
       float fresnel = pow(1.-facing,3.);
-      vec3 col = mix(deep,sky,(.08+.27*fresnel)*(.9+.28*slope.y+.13*w2));
-      col = mix(col,reflected.rgb,(.038+.47*fresnel)*reflected.a);
+      vec3 col = mix(deep,sky,(.025+.29*fresnel)*(.9+.28*slope.y+.13*w2));
+      col = mix(col,reflected.rgb,(.017+.59*fresnel)*reflected.a);
       col *= .54 + .46*smoothstep(.72,2.,r);
       float bank = min(35.8*.88-abs(p.x),15.1*.88-abs(p.y));
       col *= .2+.8*smoothstep(-.4,.78,bank);
       float foam = exp(-8.*abs(d-1.62+.07*w2+.135*sin(atan(p.y,p.x)*24.))) + exp(-13.*abs(r-2.02));
       float sparkle = smoothstep(1.25,1.72,slope.y+.3*slope.x);
+      float sunPatch = smoothstep(.7,1.,sin(p.x*3.+w3*.7)*cos(p.y*2.+t*.6+w1));
+      col+=vec3(.12,.073,.018)*sunPatch*exp(-.16*r);
       float chop=sin(125.*p.x+85.*p.y+t*2.7+w3*1.8);
       col*=1.+.085*chop+.06*w2;
       sparkle+=smoothstep(1.91,2.38,chop+w3+.25*w1)*.52;
       col += vec3(.69,.8,.82) *
-             (foam*(.017+noise(floor(p*85.)+floor(time*13.))*.23)+sparkle*.26);
+             (foam*(.017+noise(floor(p*85.)+floor(time*13.))*.23)+sparkle*(.028+.32*fresnel));
       gl_FragColor = vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -142,7 +144,7 @@ export function createWater(model, bowls, floats, rand) {
       const height = scale*(i%2 ? 0.46 : 0.65);
       const range = i%2 ? 1.75 : 1.53;
       const px = x+0.07*Math.sin(a), pz = z+0.07*Math.cos(a);
-      stream(px,y,pz,a,range,height,0,0.007,0.29);
+      stream(px,y,pz,a,range,height,0,0.009,0.33);
       jet(px,y,pz,a,range,height,0,255,0.023,0.11,0.79);
       jet(px,y,pz,a,range,height,0,315,0.035,0.63,0.37);
       jet(x+range*Math.sin(a),0.012,z+range*Math.cos(a),a,0.2,0.085,0,80,0.024,4,0.71);
@@ -150,12 +152,12 @@ export function createWater(model, bowls, floats, rand) {
     stream(x,y,z,0,0.05,scale,0,0.017,0.38);
     for (let i=0; i<4; i++) jet(x,y,z,i*1.57,0.18,scale,0,496,0.033,0.66,0.57);
   }
-  for (const [x,z] of floats) crown(x,0.28,z,5.08,10);
+  for (const [x,z] of floats) crown(x,0.28,z,4.72,10);
   // Upper bouquet falls back into the tiers below.
   for (let i=0; i<10; i++) {
     const a = i*tau/10;
-    stream(0.1*Math.sin(a),4.05,0.1*Math.cos(a),a,0.97,1.85+0.32*(i%2),2.83,0.012,0.32);
-    jet(0.1*Math.sin(a),4.05,0.1*Math.cos(a),a,0.97,1.85+0.32*(i%2),2.83,253,0.029,0.14,0.91);
+    stream(0.1*Math.sin(a),4.05,0.1*Math.cos(a),a,0.97,1.68+0.32*(i%2),2.83,0.012,0.32);
+    jet(0.1*Math.sin(a),4.05,0.1*Math.cos(a),a,0.97,1.68+0.32*(i%2),2.83,253,0.029,0.14,0.91);
     jet(0.1*Math.sin(a),4.05,0.1*Math.cos(a),a,0.93,2.05,2.83,203,0.028,0.66,0.54);
   }
   for (const [i,[r,y]] of bowls.entries()) {
@@ -165,8 +167,8 @@ export function createWater(model, bowls, floats, rand) {
       const x = Math.sin(a)*r, z = Math.cos(a)*r;
       const landing = i ? bowls[i-1][1] : 0;
       const range = (0.075+rand()*0.17)*(i ? 0.72 : 1);
-      if (j%2 === 0) stream(x,y,z,a,range,0.003,landing,0.008,0.65+0.34*rand());
-      jet(x,y,z,a,range,0.003,landing,18+Math.floor(rand()*32),0.023,0.39,0.52);
+      if (j%2 === 0) stream(x,y,z,a,range,0.003,landing,0.0043,0.22+0.29*rand());
+      jet(x,y,z,a,range,0.003,landing,18+Math.floor(rand()*32),0.018,0.49,0.43);
       jet(x+range*Math.sin(a),landing+0.012,z+range*Math.cos(a),a,0.15,0.045,landing,9,0.026,5,0.48);
     }
   }
