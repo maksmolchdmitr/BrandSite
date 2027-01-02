@@ -33,7 +33,10 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // On 1x displays the thin rails and twigs can be smaller than a sample.
+  // Downsample the complete frame, keeping native rendering on Retina.
+  const nativeRatio = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(Math.min(2, Math.max(createFountain ? 1.5 : 1, nativeRatio)));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
@@ -132,10 +135,21 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   // affect the density and drift of weather, never the positions of buildings.
   let previousScene = '';
   let lastMinute = -1;
+  let manualMinute = null;
   function refreshScene() {
-    if (!fountain || disposed) return;
+    if (disposed || !model) return;
     const date = new Date();
     lastMinute = Math.floor(date.getTime()/60000);
+    if (manualMinute !== null) date.setHours(Math.floor(manualMinute/60), manualMinute%60);
+    if (!fountain) {
+      const dim = resolveScene(date).night;
+      sky.intensity = dim ? .72 : 1.8;
+      key.intensity = dim ? 1.32 : 3.2;
+      key.color.setHex(dim ? 0xb1ceff : 0xffe1b3);
+      scene.environmentIntensity = dim ? .23 : .65;
+      host.classList.toggle('moonlit',dim);
+      return;
+    }
     fountain.seasons.clock(date.getHours(),date.getMinutes());
     const {season,night} = resolveScene(date);
     const small = camera.aspect < 1 || window.matchMedia('(pointer: coarse)').matches;
@@ -157,9 +171,23 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     renderer.shadowMap.needsUpdate = true;
     emit();
   }
+  // Wheel events can arrive in bursts between display frames. Integrate
+  // their logarithmic distance, preserving total travel across frame rates.
+  let wheelTravel = 0;
   let waterPress = null;
   if (createFountain) {
     const options = {signal:abort.signal};
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      canvas.addEventListener('wheel', event => {
+        if (!state.ready || !controls.enabled || !controls.enableZoom || event.ctrlKey) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+        const travel = -Math.log(.95) * event.deltaY * unit / 100;
+        if (travel * wheelTravel < 0) wheelTravel = 0;
+        wheelTravel = THREE.MathUtils.clamp(wheelTravel + travel, -.75, .75);
+      },{...options,capture:true,passive:false});
+    }
     canvas.addEventListener('pointerdown', e=>{
       waterPress = e.isPrimary && e.button===0 ? e : null;
     },options);
@@ -191,18 +219,18 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   ];
 
   // Camera centres shared by street views, fitted to visible landmarks.
-  const street = (eye, yaw, focus) => [960,378,...eye,yaw,0,321.42,focus];
-  const kirova = [88.1,3.86,-10.65];
+  const street = (eye, yaw, focus) => [960,378,...eye,yaw,-2.35,321.42,focus];
+  const kirova = [87.1,3.64,-10.65];
   const junction = [-54.9,3.89,-13.6];
   const shore = [-4.5,3.92,-30.18];
   const school = [-55.5,3.82,17.4];
   const streets = [
     street(kirova,96.63,28),
-    street(junction,179.8,43),
+    street(junction,174.8,43),
     street(shore,-97.29,37),
     street(shore,5.28,24),
     street(shore,132.34,14),
-    street(school,-109.6,35),
+    street(school,-103.7,35),
     street(kirova,163.27,34),
     street(school,43.28,17),
     street([52.73378,3.78752,-14.31539],-26.1,31),
@@ -522,13 +550,27 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     // The scene clip may contain static transforms. Apply the user-controlled pose last.
     if (dial && dialRest) dial.quaternion.copy(dialRest).multiply(quaternion.setFromAxisAngle(dialAxis, dialAngle));
     moveCamera(delta);
+    if (wheelTravel) {
+      const travel = Math.abs(wheelTravel) < .00004
+        ? wheelTravel : wheelTravel * (1 - Math.exp(-18 * delta));
+      wheelTravel -= travel;
+      camera.position.sub(controls.target).multiplyScalar(Math.exp(travel)).add(controls.target);
+    }
     controls.update(delta);
+    if (state.ready && lastMinute !== Math.floor(Date.now()/60000)) refreshScene();
     if (fountain) {
-      if (lastMinute !== Math.floor(Date.now()/60000)) refreshScene();
-      fountain.seasons.update();
+      // A street camera can orbit below its target. Stop it before the
+      // near plane slices through asphalt, including a zoom into the kerb.
+      const bank = Math.max(Math.abs(camera.position.x) - 10.6, Math.abs(camera.position.z) - 4.1);
+      const floorY = .16 + .47 * THREE.MathUtils.smoothstep(bank, 0, .87);
+      if (camera.position.y < floorY) {
+        camera.position.y = floorY;
+        camera.lookAt(controls.target);
+      }
+      fountain.seasons.update(camera);
       const distance = camera.position.length();
       // Keep sub-centimetre layers distinct even in the aerial views.
-      const near = Math.max(.12, distance - 86);
+      const near = Math.max(.12, camera.position.y - 17, distance - 86);
       if (camera.near !== near) {
         camera.near = near;
         camera.far = Math.max(220, distance + 100);
@@ -542,6 +584,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   }
 
   function visibilityChanged() {
+    wheelTravel = 0;
     clearMovementKeys();
     endDrag();
     cancelAnimationFrame(frame);
@@ -637,6 +680,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
 
   function setView(view) {
     if (!state.ready || !Number.isInteger(view) || view < 0 || view >= (fountain ? 16 + streets.length : 4)) return;
+    wheelTravel = 0;
     state.view = view;
     if (fountain) frameFountain();
     else frameGarden();
@@ -685,6 +729,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
         } else {
           await loadGarden(url);
           if (disposed) return;
+          refreshScene();
         }
         camera.position.copy(initialPosition);
         controls.target.copy(initialTarget);
@@ -698,6 +743,11 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       }
     },
     setView,
+    setClock(minute) {
+      if (minute !== null && (!Number.isInteger(minute) || minute < 0 || minute >= 1440)) return;
+      manualMinute = minute;
+      refreshScene();
+    },
     setPlaying(value) {
       state.playing = value;
       if (mixer) mixer.timeScale = effectiveSpeed();
@@ -724,6 +774,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       abort.abort();
       cancelAnimationFrame(frame);
       observer.disconnect();
+      host.classList.remove('moonlit');
       document.removeEventListener('visibilitychange', visibilityChanged);
       canvas.removeEventListener('webglcontextlost', contextLost);
       canvas.removeEventListener('pointerdown', pointerDown, true);

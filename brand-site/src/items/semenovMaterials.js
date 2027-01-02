@@ -29,7 +29,7 @@ const surfaces = {
   'Timber fascia': ['deck', .84, .39, 1.94],
   'Roundwood': ['deck', .78, .35, 2.18],
   'Town square': ['road', .19,.19,3.8],
-  'Road surface': ['road', .25, .25, 1.67],
+  'Road surface': ['road', .153, .153, 2.26],
   'Trunks': ['bark', .79, .53, 1.15],
   'Lawns': ['soil', .24, .24, 1.21],
   'Park grass': ['soil', .15, .15, .95],
@@ -46,6 +46,7 @@ const surfaces = {
   'Log walls': ['deck',.5,.4,1.7],
   'Sheet metal': ['plaster',.24,.24,3.6],
   'Burgundy metal': ['plaster',.22,.22,3.3],
+  'Terracotta brick': ['plaster',.23,.23,3.23],
   'Ochre stucco': ['plaster', .23, .23, 3.67],
   'Entrance granite': ['road', .42, .42, 2.36],
   'Granite': ['road', .66, .66, 2.44],
@@ -57,7 +58,7 @@ const surfaces = {
 function facadeFinish(material) {
   const name=material.name;
   const glass=name==='Window glass' || name==='Street glazing';
-  const masonry=name==='Ochre stucco' || name==='Block masonry';
+  const masonry=name==='Terracotta brick' || name==='Ochre stucco' || name==='Block masonry';
   const ribs=name==='Engine house';
   const render=['Lime render','Cultural centre','School plaster','Salmon render'].includes(name);
   if (!glass && !masonry && !ribs && !render) return;
@@ -103,6 +104,28 @@ function facadeFinish(material) {
 
 export function applySurface(geometry,material,maps) {
   facadeFinish(material);
+  if (material.name === 'Road surface') {
+    material.roughness = .91;
+    material.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec3 street;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n street=position;');
+      shader.fragmentShader = 'varying vec3 street;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 st=street.xz;
+        float value=dot(diffuseColor.rgb,vec3(.3,.55,.15));
+        float repair=sin(.61*st.x+.18*st.y+sin(st.y*.54))*cos(st.y*.32-st.x*.3);
+        float lane=abs(abs(st.y+29.7+sin(st.x*.25)*.038)-2.36);
+        float wear=(1.-smoothstep(.15,.83,lane))*(1.-smoothstep(27.,39.,abs(st.x)));
+        float seam=abs(st.x+.545*st.y-81.+sin(.31*st.y)*.37);
+        float repairLane=(1.-smoothstep(1.05,1.5,seam+.21*repair))*smoothstep(62.,81.,st.x);
+        wear+=1.84*repairLane;
+        // Average the aggregate at a distance, retaining low-frequency wear.
+        diffuseColor.rgb=mix(vec3(.16,.152,.135),vec3(value)*vec3(1.03,1.,.945),
+          .43-.19*smoothstep(.02,.22,length(fwidth(st))))*(1.+.065*repair-.116*wear);
+        diffuseColor.rgb*=1.+.24*smoothstep(87.,96.,st.y);
+      `);
+    };
+  }
   if (['Gilt bronze','Bright edges','Antique gold','Roofing','Roundwood','Block masonry'].includes(material.name)) {
     const {position, normal} = geometry.attributes;
     const colors = new Float32Array(position.count*3);
@@ -158,7 +181,7 @@ export function applySurface(geometry,material,maps) {
   }
   if (!material.map) {
     material.map = maps[key];
-    material.bumpMap = maps[key];
+    if (key !== 'road') material.bumpMap = maps[key];
     material.bumpScale = key==='plaster' ? .003 : .012;
     material.color.multiplyScalar(gain);
   }
@@ -240,29 +263,38 @@ export function treeCrowns(trees,rand,finish,orb) {
       #include <beginnormal_vertex>
       objectNormal=normalize(vec3(position.xy*1.7,.56));
     `);
+    // The light follows the crown, not the side of a card facing the eye.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
+      #include <normal_fragment_begin>
+      normal=normalize(normal*faceDirection*.65+mat3(viewMatrix)*vec3(.08,.28,.01));
+    `);
     shader.fragmentShader = 'varying vec3 siteLeaf;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 cell=floor(siteLeaf*15.);
       float stipple=fract(sin(dot(cell,vec3(3.57,13.8,4.6)))*3647.);
       float variation=fract(sin(dot(floor(siteLeaf*5.),vec3(4.,56.4,23.)))*1279.);
-      float detail=1.-smoothstep(.022,.11,length(fwidth(siteLeaf)));
-      diffuseColor.rgb *= mix(.91,(.82+.42*stipple*stipple)*(.85+.32*variation),detail);
+      float detail=1.-smoothstep(.013,.079,length(fwidth(siteLeaf)));
+      diffuseColor.rgb *= mix(.71,(.63+.39*stipple*stipple)*(.81+.3*variation),detail);
     `);
   };
   mat.roughness = .98;
   // Thicker parts of the crown are shaded by the foliage above.
-  const inside = finish('Crown interior',0x203b12);
+  const inside = finish('Crown interior',0x293d16);
+  // Back the leaf sprays with irregular clusters rather than smooth balls.
   inside.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 q;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n q = position;');
+      '#include <begin_vertex>\n q = position; transformed += .055*sin(position*8.+cos(position.yzx*6.));');
     shader.fragmentShader = 'varying vec3 q;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      vec3 cell=floor(q*17.);
-      float leaf=fract(sin(dot(cell,vec3(3.57,13.8,4.6)))*3647.);
-      diffuseColor.rgb *= mix(.94,.58+leaf*leaf*1.41,1.-smoothstep(.03,.13,length(fwidth(q))));
+      float span=length(fwidth(q));
+      vec3 branch=sin(q*6.+1.8*cos(q.zxy*4.));
+      vec3 detail=sin(q*23.+branch*4.);
+      float tuft=dot(branch,vec3(.16,.18,.12));
+      diffuseColor.rgb *= .93+tuft*(1.-smoothstep(.1,.45,span))
+        +dot(detail,vec3(.21,.14,.12))*(1.-smoothstep(.025,.11,span));
     `);
   };
-  const count = t => !t.shrub && Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?510:570) : (t.shrub?72:178);
+  const count = t => !t.shrub && Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?580:660) : (t.shrub?98:310);
   const canopy = new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,trees.reduce((v,t)=>v+count(t),0));
   canopy.name = 'Foliage';
   canopy.castShadow = canopy.receiveShadow = true;
@@ -271,10 +303,10 @@ export function treeCrowns(trees,rand,finish,orb) {
   let idx=0;
   for (const tree of trees) {
     const {x,y,z,r,clipped} = tree;
-    const height = clipped ? .58 : tree.shrub ? .75 : 1.14+rand()*.48;
+    const height = clipped ? .68 : tree.shrub ? .95 : 1.02+rand()*.31;
     const tilt=(rand()-.5)*.24;
     const hue=.81+rand()*.4;
-    const spread=clipped ? 1 : .86+rand()*.2;
+    const spread=clipped ? 1 : .96+rand()*.16;
     const lean=rand()*6.28;
     const lobes=[];
     for (let j=0;j<18;j++) {
@@ -283,22 +315,23 @@ export function treeCrowns(trees,rand,finish,orb) {
       const dx=s*radius*Math.sin(a)*spread, dz=s*radius*Math.cos(a);
       const dy=clipped?Math.max(-.295,b*radius):b*radius;
       lobes.push([dx,dy,dz]);
-      orb(inside,x+r*dx*.92,y+r*height*dy*.92,z+r*dz*.92,r*.293,r*height*.31,r*.296);
+      const sinLobe=Math.sin(a*7);
+      orb(inside,x+r*dx*.92,y+r*height*dy*.92,z+r*dz*.92,r*(.175+.04*sinLobe),r*height*.18,r*(.186-.043*sinLobe));
     }
     for (let i=0;i<count(tree);i++) {
       const [cx,cy,cz]=lobes[i%lobes.length];
       const a=rand()*Math.PI*2, b=2*rand()-1, s=Math.sqrt(1-b*b);
       const l=clipped ? .3+rand()*.059 : .29+rand()*.17;
       const dx=cx+s*l*Math.sin(a), dy=cy+l*b, dz=cz+s*l*Math.cos(a);
-      const size=r*(.275+.153*rand())*(count(tree)<300?1.15:1);
+      const size=r*(.346+.19*rand())*(count(tree)<300?1.15:1);
       dummy.position.set(x+r*(dx+dy*tilt),y+r*height*(clipped?Math.max(-.48,dy):dy),z+r*dz);
       dummy.rotation.set((rand()-.5)*1.95,Math.atan2(dx,dz)+rand()*1.7-.85,rand()*6.28,'YXZ');
       dummy.scale.set(size,size*(clipped ? .84 : 1.04),size);
       dummy.updateMatrix();
       canopy.setMatrixAt(idx,dummy.matrix);
       const sun = Math.max(0, .43*dx+.72*dy-.54*dz);
-      const shade = (.62+rand()*.68)*(.59+sun*.62+dy*.26);
-      color.setRGB(shade*hue*(clipped?1.06:.68),shade*(clipped?1.15:.94),shade*(2.29-hue*.39));
+      const shade = (.71+rand()*.57)*(.59+sun*.62+dy*.26);
+      color.setRGB(shade*hue*(clipped?1.26:1.04),shade*(clipped?1.29:1.13),shade*(1.46-hue*.46));
       canopy.setColorAt(idx++,color);
     }
   }

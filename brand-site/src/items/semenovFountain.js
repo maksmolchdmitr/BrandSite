@@ -162,7 +162,7 @@ export function createFountain(maps = {}) {
   clock(10,55);
   // Sample only the sky above the horizon. Buildings and ground are modelled.
   const sky = new T.Mesh(new T.SphereGeometry(6,32,16),new T.ShaderMaterial({
-    uniforms: { night:{value:0}, panorama: {value:maps.sky}, available: {value:!!maps.sky} },
+    uniforms: { aurora:{value:0}, flow:{value:0}, night:{value:0}, panorama: {value:maps.sky}, available: {value:!!maps.sky} },
     side: T.BackSide, depthWrite: false,
     vertexShader: `
       varying vec3 dir;
@@ -173,7 +173,7 @@ export function createFountain(maps = {}) {
     fragmentShader: `
       uniform sampler2D panorama;
       uniform bool available;
-      uniform float night;
+      uniform float night, aurora, flow;
       varying vec3 dir;
       void main() {
         vec3 n=normalize(dir);
@@ -191,6 +191,14 @@ export function createFountain(maps = {}) {
         float stars=step(.946,seed)*smoothstep(.1,.55,h)
           *(1.-smoothstep(.0,min(.5,footprint*1.35),spot))*pow(.052/footprint,2.);
         horizon=mix(horizon,horizon*vec3(.014,.028,.072)+stars*.8,night);
+        if(aurora>.5) {
+          float angle=atan(n.z,n.x);
+          float drift=flow*.32;
+          float band=h-.24-.07*sin(5.*angle+drift)-.024*sin(angle*11.-drift);
+          float glow=exp(-abs(band)*9.)*smoothstep(-.095,.0,band);
+          float curtain=.65+.22*sin(angle*53.+drift)+.13*sin(angle*113.-drift*2.);
+          horizon+=mix(vec3(.016,.65,.36),vec3(.39,.11,.73),smoothstep(.0,.21,band))*curtain*glow;
+        }
         gl_FragColor=vec4(mix(backdrop,horizon,smoothstep(-.38,-.045,n.y)),1.);
         #include <colorspace_fragment>
       }`,
@@ -199,6 +207,7 @@ export function createFountain(maps = {}) {
   sky.name = 'Daylight';
   model.add(sky);
   const water = createWater(model, bowls, jets, rand);
+  sky.material.uniforms.flow=water.time;
   const seasons=createSeasons(model,water,sky,clock);
   return { model, seasons, animate: water.animate, dispose() { water.dispose(); maps.sky?.dispose(); } };
 }

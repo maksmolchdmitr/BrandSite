@@ -113,7 +113,8 @@ Foliage, sign lettering and modelling details are generated in the browser.
 
 ### Street model and interaction
 
-The whole-model view and the two street views bring the total to 18.
+The 26 views include six photo poses, eleven street directions and a view
+of the complete model.
 The model is grouped on a closed, chamfered plinth with a brass edge.
 The web viewer keeps moving parts, vegetation, water and materials separate
 under one root so they can be animated and switched independently.
@@ -133,9 +134,28 @@ automatically. Winter hides the pontoons and jets, stops water
 audio, removes foliage and adds branches, frost, ice and snowfall. Lighting,
 snow, petals and leaf colours are artistic seasonal variants. Tap open water
 away from the bowls to see a fish jump. Three quick taps start a light show.
-The hall clock and scene follow local
+The hall clock and scene normally follow local
 device time, including after a background tab resumes. The month selects
 the season. Day length is estimated from the calendar date and latitude
 of Semyonov with noon at 12:00 on the device. Weather density and drift adapt
 to layout and pointer type. Hidden pages stop, and reduced motion starts
 paused. The scene does not request geolocation or send these inputs anywhere.
+
+### Street geometry
+
+Street centre lines © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under ODbL. Run `python3 tools/semenov-streets.py` with Shapely 2.0.7 to
+regenerate the local polygon rings. The generator joins the road surfaces
+before triangulation, clips the result to the plinth and checks every mapped
+centre line. The kerb, planting and drainage use the same street outline.
+Kerb radii, individual trees, partial facades and the widths of access drives
+are visual estimates. The cut edge intentionally omits distant blocks.
+
+### Hidden clock
+
+Tap the playback badge five times to reveal the clock in either exhibit.
+The override controls local time of day until reset or navigation. The date
+and season stay automatic. The garden follows the same daylight calculation.
+At the pond, try 00:00, 04:04, 11:11, 12:34, 20:20 or 22:22. Tap the bronze
+or double-tap the pond in different seasons. The surprises share the
+animation clock, including pause and reduced-motion behaviour.

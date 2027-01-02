@@ -31,7 +31,23 @@
           </div>
           <a v-if="item.credit && canControl" class="mapCredit" :href="item.credit.url" target="_blank" rel="noopener">{{ item.credit.label }}</a>
           <div v-if="canControl" class="stageTopline">
-            <span class="liveBadge"><span />{{ $t(isRunning ? 'items.live' : 'items.paused') }}</span>
+            <div ref="clock">
+              <button type="button" class="liveBadge" :class="{ shifted: manualMinute !== null }"
+                :aria-expanded="clockOpen" @click="tapClock">
+                <span />{{ $t(isRunning ? 'items.live' : 'items.paused') }}
+              </button>
+              <div v-if="clockOpen" class="helpPanel clockPanel">
+                <label>{{ $t('items.clock') }}
+                  <input type="time" :value="clockLabel" @change="enterTime" />
+                </label>
+                <input id="item-minute" :aria-label="$t('items.clock')" type="range" min="0" max="1439" :value="clockMinute"
+                  :aria-valuetext="clockLabel" @input="changeMinute($event.target.valueAsNumber)" />
+                <div class="clockActions">
+                  <button type="button" @click="changeMinute(null)">{{ $t('items.clockAuto') }}</button>
+                  <button type="button" @click="clockOpen=false">{{ $t('items.clockDone') }}</button>
+                </div>
+              </div>
+            </div>
             <div ref="viewButtons" class="viewButtons">
               <button
                 class="iconButton helpButton"
@@ -149,6 +165,12 @@ export default defineComponent({
       fullscreen: false,
       expanded: false,
       helpOpen: false,
+      clockOpen: false,
+      clockUnlocked: false,
+      clockTaps: 0,
+      lastClockTap: 0,
+      manualMinute: null,
+      localMinute: 0,
       helpHeld: false,
       failed: false,
       audioFailed: false,
@@ -163,6 +185,11 @@ export default defineComponent({
     };
   },
   computed: {
+    clockMinute() { return this.manualMinute ?? this.localMinute; },
+    clockLabel() {
+      const m = this.clockMinute;
+      return [Math.floor(m / 60), m % 60].map(n => String(n).padStart(2, '0')).join(':');
+    },
     volumeChannels() { return Object.keys(this.viewerState.volumes); },
     item() { return items.find((entry) => entry.slug === this.$route.query.item); },
     isFountain() { return this.item?.slug === 'semenov-fountain'; },
@@ -217,6 +244,27 @@ export default defineComponent({
     this.viewer?.dispose();
   },
   methods: {
+    tapClock() {
+      const now = performance.now();
+      this.clockTaps = now - this.lastClockTap > 800 ? 1 : this.clockTaps + 1;
+      this.lastClockTap = now;
+      if (this.clockTaps >= 5) this.clockUnlocked = true;
+      if (!this.clockUnlocked) return;
+      this.clockOpen = !this.clockOpen;
+      const date = new Date();
+      this.localMinute = date.getHours() * 60 + date.getMinutes();
+      this.helpOpen = this.volumeOpen = false;
+    },
+    enterTime(event) {
+      if (!event.target.value) return;
+      const [hour,minute] = event.target.value.split(':').map(Number);
+      this.changeMinute(hour*60 + minute);
+    },
+    changeMinute(value) {
+      this.manualMinute = value;
+      this.viewer?.setClock(value);
+      if (value === null) this.clockOpen = false;
+    },
     syncFullscreen() {
       this.fullscreen = this.expanded || document.fullscreenElement === this.$refs.exhibit;
     },
@@ -226,7 +274,8 @@ export default defineComponent({
     },
     handleFullscreenEscape(event) {
       if (event.key !== 'Escape') return;
-      if (this.helpOpen || this.helpHeld) {
+      if (this.clockOpen) this.clockOpen = false;
+      else if (this.helpOpen || this.helpHeld) {
         this.helpOpen = false;
         this.helpHeld = false;
       } else if (this.volumeOpen) this.volumeOpen = false;
@@ -261,6 +310,9 @@ export default defineComponent({
       this.audioFailed = false;
       this.loading = true;
       this.progress = 0;
+      this.clockOpen = this.clockUnlocked = false;
+      this.manualMinute = null;
+      this.clockTaps = 0;
       this.viewerState.ready = false;
       try {
         const { createItemViewer } = await import('@/items/createItemViewer.js');
@@ -304,6 +356,7 @@ export default defineComponent({
       this.$refs.volumePanel?.querySelector('input')?.focus();
     },
     dismissVolume(event) {
+      if (!this.$refs.clock?.contains(event.target)) this.clockOpen = false;
       if (!this.$refs.soundControls?.contains(event.target)) this.volumeOpen = false;
       if (!this.$refs.viewButtons?.contains(event.target)) this.helpOpen = false;
     },
@@ -339,6 +392,7 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 .stage { position: relative; isolation: isolate; height: clamp(450px, 63vh, 680px); background: radial-gradient(ellipse at 50% 42%, #3a514c 0%, #263b38 54%, #142326 100%); }
 .stage.turning { box-shadow: inset 0 0 0 3px #a7bd8e; }
 .viewport { position: absolute; inset: 0; }
+.viewport.moonlit { background: radial-gradient(ellipse at 50% 40%, #304269, #0d1527); }
 .viewport.concealed { visibility: hidden; }
 .viewport :deep(canvas) { display: block; width: 100%; height: 100%; outline: none; }
 .stageOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -367,7 +421,14 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 }
 .helpPanel p { margin: 8px 0 0; line-height: 1.4; }
 .stageTopline > * { pointer-events: auto; }
-.liveBadge { background: #15241dba; padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; gap: 7px; font-size: 13px; color: #e4eddd; }
+.clockPanel { left: 0; right: auto; width: min(250px, 100%); pointer-events: auto; }
+.clockPanel label, .clockActions { display: flex; justify-content: space-between; align-items: center; }
+.clockPanel input[type=time] { font: bold 16px monospace; border: 0; border-radius: 6px; background: #e2ecda; padding: 5px; color: #233a24; }
+.clockPanel input[type=range] { margin: 14px 0; width: 100%; accent-color: #709454; }
+.clockActions button { background: transparent; color: inherit; font: inherit; cursor: pointer; border: 0; padding: 6px 0; }
+.clockActions button:last-child { padding: 7px 12px; border-radius: 12px; background: #48673d; color: white; }
+.liveBadge.shifted span { background: #ffce76; }
+.liveBadge { border: 0; font: inherit; touch-action: manipulation; user-select: none; background: #15241dba; padding: 8px 12px; border-radius: 20px; display: flex; align-items: center; gap: 7px; font-size: 13px; color: #e4eddd; }
 .iconButton, .soundButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid #e1e5dc; border-radius: 14px; color: #35402c; background: #f7f9f3; font: inherit; cursor: pointer; }
 .iconButton { width: 42px; padding: 0; flex-shrink: 0; }
 .iconButton svg, .soundButton svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

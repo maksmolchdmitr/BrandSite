@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createSecrets } from './semenovSecrets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const seasons = ['winter','spring','summer','autumn'];
@@ -92,16 +93,18 @@ export function createSeasons(model,water,sky,clock) {
   const get=name=>model.getObjectByName(name);
   const weather=drifting(water.time);
   const fish=goldfish();
+  const secrets=createSecrets(model,water,sky);
+  const sculpture=get('Gilt bronze');
   model.add(weather,fish);
   const snow={value:0};
   const winterCover=['Park grass','Lawns','Park paving','Circular paving','Rose paving','Sheet metal',
     'Burgundy metal','Roofing','Weathered decking','Deck nosing','Park benches','New growth',
-    'Spruce','Roadside hedge','Canopy','Street hedges','Gilt bronze','Town square','Road surface'];
+    'Spruce','Roadside hedge','Canopy','Street hedges','Gilt bronze','Damp gutter','Road surface'];
   for(const name of winterCover) {
     const m=get(name).material;
     const compile=m.onBeforeCompile;
     const cacheKey=m.customProgramCacheKey();
-    const pavement=['Town square','Road surface'].includes(name);
+    const pavement=['Damp gutter','Road surface'].includes(name);
     m.customProgramCacheKey=()=>cacheKey+'-snow-'+pavement;
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer);
@@ -139,7 +142,7 @@ export function createSeasons(model,water,sky,clock) {
       colors[i+2]=originals[i+2]*(season==='autumn'?.35:1);
     }
     leaves.instanceColor.needsUpdate=true;
-    inside.material.color.setHex(season==='autumn'?0x72330c:season==='spring'?0x46601d:0x203b12);
+    inside.material.color.setHex(season==='autumn'?0x72330c:season==='spring'?0x46601d:0x293d16);
     get('Park grass').material.color.copy(lawn);
     if(season==='autumn') get('Park grass').material.color.multiply(new T.Color(0xffc686));
     lamp.emissive.setHex(night?0xffbe61:0);
@@ -151,6 +154,7 @@ export function createSeasons(model,water,sky,clock) {
     u.flake.value=winter?0:1;
     u.shade.value.setHex(winter?0xeaf5ff:season==='spring'?0xffd7de:0xdb751d);
     weather.geometry.setDrawRange(0,(winter?3600:season==='spring'?470:630)*(small?.5:1));
+    secrets.clear();
     fish.visible=false;
     flight=lastTap=-10;
     count=0;
@@ -158,7 +162,12 @@ export function createSeasons(model,water,sky,clock) {
   }
   const lawn=get('Park grass').material.color.clone();
   function touch(raycaster,coarse) {
+    const crown=raycaster.intersectObject(sculpture,false)[0];
     const hit=raycaster.intersectObject(water.pond,false)[0];
+    if(crown && (!hit || crown.distance < hit.distance)) {
+      secrets.trigger('heart',crown.point);
+      return;
+    }
     if(!hit) return;
     const p=model.worldToLocal(hit.point);
     const t=water.time.value;
@@ -171,9 +180,15 @@ export function createSeasons(model,water,sky,clock) {
     }
     count=t-lastTap<1.6?count+1:1;
     lastTap=t;
-    if(count===3) {water.show.value=t;count=0;}
+    if(count===2) secrets.trigger(winter?'snowman':'ducks',p);
+    if(count===3) {
+      water.show.value=t;
+      secrets.trigger(winter?'fireworks':'fireflies',p);
+      count=0;
+    }
   }
-  function update() {
+  function update(camera) {
+    secrets.update(camera);
     const dt=water.time.value-flight;
     fish.visible=!winter && dt>=0 && dt<.98;
     if(fish.visible) {
@@ -183,7 +198,10 @@ export function createSeasons(model,water,sky,clock) {
       fish.rotation.set(0,.15*Math.sin(16*dt),Math.atan2(4.81-9.81*dt,2.06));
     }
   }
-  return {apply,clock,touch,update};
+  return {apply,touch,update,clock(hours,minutes) {
+    clock(hours,minutes);
+    secrets.clock(hours,minutes);
+  }};
 }
 
 // Grow tapered forks from the actual endpoints of the six main boughs.
