@@ -3,10 +3,10 @@ import * as T from 'three';
 // Rectified to the pond axes from OSM way 114688965. [west,east,near,far]
 // are local x and z bounds in metres. Include the portico in the exclusion zone.
 export const hallFootprint = [
-  [14,28,27,38], [44,58.4,25.8,51], [28,44,36,60.6],
+  [14,28,27,38], [49,54.2,25.8,51], [28,44,36,60.6],
   [11,28,38,51], [5.3,10,39.8,50.4], [12.4,25.9,50.4,80],
   [25.9,28,51,60.6], [42.4,52.4,51,63.5], [10.5,29,80,86],
-  [10.3,14,34.4,38],
+  [10.3,14,34.4,38], [54.2,61.1,25.8,36], [44,49,32,51],
 ];
 
 export function hallClearance(x,z) {
@@ -74,6 +74,16 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
   box(zinc,19.5,6.67,32.4,.48,.12,.48);
   for(const x of [14.3,27.7]) line(zinc,[[x,4.87,26.7],[x,4.55,26.85],[x,1.48,26.86]],.053,5);
   wing(1,white,10.6);
+  // Street end of the fly tower, the low service room and its single window.
+  wing(10,white,3.09,.84);
+  wing(11,ochre,9.97);
+  windowAt(55.48,25.8,3.01,PI,1.21,1.33);
+  box(zinc,51.86,2.53,25.7,1.28,2.52,.17);
+  box(base,51.86,3.84,25.59,1.43,.08,.28);
+  box(iron,51.37,2.57,25.58,.04,.26,.09);
+  for (const x of [49.3,53.97]) {
+    line(zinc,[[x,11.86,25.6],[x,11.9,25.51],[x,1.48,25.51]],.054,3);
+  }
   wing(2,ochre,7.65,2.4);
   wing(3,ochre,10.35,1.55);
   box(ochre,27.94,12.5,44.5,.24,2.4,13.3);
@@ -98,17 +108,21 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
     for(const s of [-1,1]) part(pale,s*w/6,0,.152,.058,h,.067);
     if (transom) part(pale,0,h*.194,.156,w,.071,.07);
     part(pale,0,-h/2-.077,.14,w+.32,.105,.32);
+    part(zinc,0,-h/2-.013,.203,w+.27,.031,.27);
+    part(base,0,h/2+.033,.124,w+.18,.045,.073);
   }
   for(const x of [15.71,20.56,25.32]) {
     windowAt(x,38,9.82,PI,1.91,1.46);
     windowAt(x,38,6.23,PI,1.98,1.86);
     box(ochre,x+2.35,6.51,37.95,.35,9.84,.16);
+    box(ochre,x+1.85,10.43,37.91,1.13,.14,.12);
+    box(ochre,x+1.32,11,37.91,.094,1.24,.12);
   }
   box(pale,12.35,2.63,34.3,1.61,2.7,.19);
   box(iron,12.35,2.59,34.18,.035,2.58,.04);
   box(door,29.24,2.54,35.88,2.16,2.56,.25);
-  for(const x of [11.5,27.56,44.38,57.94]) {
-    const z=x<30?37.73:25.51;
+  for(const x of [11.5,27.56]) {
+    const z=37.73;
     line(zinc,[[x,11.16,z],[x,10.85,z-.19],[x,10.4,z],[x,1.8,z],[x,1.54,z-.24]],.063,12);
     for(let i=2;i<=10;i+=2) disk(base,x,i,z,.081,.05,8);
   }
@@ -119,6 +133,7 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
     for(const s of [-1,1]) add(roof,new T.BoxGeometry(1.12,.09,2.54).rotateZ(-s*.99),x+s*.31,y+.42,z+3.07);
   }
   box(zinc,32.8,10.15,41.8,2.1,.42,.8);
+  box(door,32.8,10.23,41.34,1.66,.25,.13);
   box(roof,32.8,10.41,41.8,2.42,.09,.96);
   for (const z of [55.2,58.94,62.63,66.34,70.1,73.85,77.57]) {
     for (const y of [4.08,9.76]) windowAt(25.9,z,y,PI/2,1.91,2.66);

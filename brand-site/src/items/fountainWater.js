@@ -33,9 +33,13 @@ const pondShader = {
       float d = 100.;
       for (int i=0; i<6; i++) d = min(d, distance(p,sources[i]));
       float t = time;
-      float w1 = sin(17.*p.y+5.*p.x+t*2.1+sin(p.x*7.+t));
-      float w2 = sin(24.*p.x-39.*p.y-t*2.6+2.*w1);
-      float w3 = sin(73.*p.y+21.*p.x+t*3.2+w1*2.+w2);
+      // Fade wavelengths below the pixel footprint at shallow viewing angles.
+      vec2 span = fwidth(p);
+      float fine = 1.-smoothstep(1.2,5.,dot(span,vec2(21.,73.)));
+      float medium = 1.-smoothstep(1.6,6.,dot(span,vec2(24.,39.)));
+      float w1 = sin(12.*p.y+4.*p.x+t*1.6+sin(p.x*5.+t));
+      float w2 = sin(24.*p.x-39.*p.y-t*2.1+1.23*w1)*medium;
+      float w3 = sin(73.*p.y+21.*p.x+t*2.8+w1+w2)*fine;
       float ripple = sin(41.*d-6.*t+w2*.3)*exp(-abs(d-1.6)*2.);
       float ring = sin(38.*r-5.8*t+w1*.4)*exp(-abs(r-2.)*1.7);
       vec2 slope = vec2(w2*.5+w3*.26+ring*.8, w1*.54+w3*.37+ripple+ring*.6);
@@ -43,7 +47,7 @@ const pondShader = {
       float ringDist=distance(p,tap.xy)-age*2.7;
       float wave=exp(-abs(ringDist)*2.1)*cos(ringDist*16.)*(1.-smoothstep(.4,3.8,age));
       slope+=vec2(wave, -wave);
-      vec4 reflected = texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.006,.021));
+      vec4 reflected = texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.004,.012));
       vec3 deep = vec3(.019,.028,.012);
       vec3 sky = vec3(.19,.25,.27);
       float facing = abs(normalize(cameraPosition - vec3(p.x,0.,-p.y)*.39).y);
@@ -57,18 +61,18 @@ const pondShader = {
       float sparkle = smoothstep(1.25,1.72,slope.y+.3*slope.x);
       float sunPatch = smoothstep(.7,1.,sin(p.x*3.+w3*.7)*cos(p.y*2.+t*.6+w1));
       col+=vec3(.12,.073,.018)*sunPatch*exp(-.16*r);
-      float chop=sin(125.*p.x+85.*p.y+t*2.7+w3*1.8);
+      float chop=fine*sin(125.*p.x+85.*p.y+t*2.7+w3);
       col*=1.+.085*chop+.06*w2;
       sparkle+=smoothstep(1.91,2.38,chop+w3+.25*w1)*.52;
       col += vec3(.69,.8,.82) *
-             (foam*(.017+noise(floor(p*85.)+floor(time*13.))*.23)+sparkle*(.028+.32*fresnel));
+             (foam*(.115+.068*chop+.032*w2)+sparkle*(.028+.19*fresnel));
       float pulse=1.-smoothstep(5.,9.,t-show);
       vec3 lights=.55+.45*cos(vec3(0.,2.1,4.2)+t*1.7+r*.96);
       col+=.28*max(wave,0.);
       col=mix(col,col*vec3(.18,.24,.43)+reflected.rgb*.36,night);
       col+=(night*vec3(.03,.25,.49)+pulse*lights)*exp(-d*.84)*(.88+.25*w2);
       if(ice>.5) {
-        float grain=noise(floor(p*48.));
+        float grain=mix(.5,noise(floor(p*48.)),fine);
         float patchiness=smoothstep(-.4,.74,sin(p.x*.62+cos(p.y))+sin(p.y*.93)+grain*.51);
         col=mix(vec3(.25,.42,.49),vec3(.8,.87,.96),.54*patchiness+grain*.19)+reflected.rgb*.12;
         col*=mix(vec3(1.),vec3(.077,.13,.24),night);
@@ -202,7 +206,7 @@ export function createWater(model, bowls, floats, rand) {
       uniform float time,night,show;
       varying vec2 v;
       void main() {
-        float glint = .5+.5*sin(v.x*46.-time*27.+v.y*8.);
+        float glint = .5+.3*sin(v.x*38.-time*14.+v.y*6.);
         vec3 c = mix(vec3(.79,.88,.95),vec3(.11,.7,1.),night);
         c=mix(c,.58+.51*cos(vec3(0.,2.1,4.2)+time*2.+v.x*6.),1.-smoothstep(5.,9.,time-show));
         gl_FragColor = vec4(c, (.26+.49*glint)*(1.-smoothstep(.38,1.,v.x)));
@@ -223,6 +227,7 @@ export function createWater(model, bowls, floats, rand) {
       attribute vec3 velocity;
       attribute vec4 params;
       varying vec4 tint;
+      varying vec2 trail;
       void main() {
         float u = fract(time/params.y+params.x);
         float t = u*params.y;
@@ -235,17 +240,27 @@ export function createWater(model, bowls, floats, rand) {
         p.y += wind*.065*sin(time*5.-u*5.+position.x);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
         float size = params.z * pixels / max(.02,gl_Position.w);
-        gl_PointSize = clamp(size,1.05,14.);
+        // Integrate each drop along its projected velocity for a short
+        // exposure. A subpixel drop should never flash as a solid white dot.
+        vec3 speed = mat3(modelViewMatrix)*(velocity-vec3(0.,9.81*t,0.));
+        vec2 dir = speed.xy;
+        float radius = clamp(size,1.85,13.);
+        float blur = min(3.,length(dir)*pixels*.019/max(.02,gl_Position.w));
+        gl_PointSize = radius+blur;
+        trail = vec2(dir.x,-dir.y)/max(.001,length(dir))*blur/gl_PointSize;
         vec3 day = mix(vec3(.46,.79,.92),vec3(1.8,2.,2.),.5+.5*flicker);
         day=mix(day,vec3(.11,.64,1.4)*(.96+.59*flicker),night);
         day=mix(day,.73+.72*cos(vec3(0.,2.1,4.2)+time*2.+length(p.xz)*.74+p.y),1.-smoothstep(5.,9.,time-show));
-        tint = vec4(day,params.w*min(1.,size)*(.73+.26*flicker));
+        tint = vec4(day,params.w*min(1.,size/radius)*(.52+.1*flicker)*radius/gl_PointSize);
       }`,
     fragmentShader: `
       varying vec4 tint;
+      varying vec2 trail;
       void main() {
         vec2 p = gl_PointCoord-.5;
-        gl_FragColor = vec4(tint.rgb,tint.a*(1.-smoothstep(.07,.25,dot(p,p))));
+        float along=clamp(dot(p,trail)/max(dot(trail,trail),.0001),-.5,.5);
+        float dist=length(p-trail*along)/max(.05,1.-length(trail));
+        gl_FragColor = vec4(tint.rgb,tint.a*(1.-smoothstep(.08,.5,dist)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

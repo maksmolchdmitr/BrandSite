@@ -28,7 +28,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   let lastFrame = performance.now();
   let lastHover = 0;
   const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: !createFountain, audioReady: false, volumes: createFountain ? { water: 75 } : readGardenVolumes(), dragging: false, ready: false };
-  if (createFountain) Object.assign(state,{season:'summer',light:'day',frozen:false});
+  if (createFountain) Object.assign(state,{season:'auto',light:'auto',frozen:false});
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -38,7 +38,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'img');
@@ -134,23 +134,36 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   function refreshScene() {
     if (!fountain || disposed) return;
     const date = new Date();
-    lastMinute = Math.floor(date.getTime()/60000);
+    const minute = Math.floor(date.getTime()/60000);
+    const changed = minute !== lastMinute;
+    lastMinute = minute;
     fountain.seasons.clock(date.getHours(),date.getMinutes());
-    const {season,night} = resolveScene(state.season,state.light,date,window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const {season,night} = resolveScene(state.season,state.light,date);
+    state.activeSeason = season;
+    state.activeLight = night ? 'night' : 'day';
+    state.localTime = date.toLocaleString('ru-RU', {
+      day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit',
+    });
     const small = camera.aspect < 1 || window.matchMedia('(pointer: coarse)').matches;
     const signature = [season,night,small,camera.aspect<1].join('/');
-    if (signature === previousScene) return;
+    if (signature === previousScene) {
+      if (changed) emit();
+      return;
+    }
     previousScene = signature;
     state.frozen = season === 'winter';
     if (state.frozen && state.soundEnabled) {
       state.soundEnabled = false;
       audio.setEnabled(false);
     }
-    sky.intensity = night ? .34 : 1.88;
-    key.intensity = night ? .61 : 2.82;
-    fill.intensity = night ? .19 : 1.37;
-    key.color.setHex(night ? 0x94b6ff : 0xffe1b3);
-    scene.fog.color.setHex(night ? 0x183154 : 0xb3c6d8);
+    sky.intensity = night ? .45 : 1.94;
+    sky.color.setHex(night ? 0x9dbbf4 : 0xe2edff);
+    sky.groundColor.setHex(season==='winter' ? 0xbfcade : 0x927c62);
+    key.intensity = night ? .79 : 2.42;
+    key.position.set(12,season==='winter'?16:32,-29);
+    fill.intensity = night ? .21 : .64;
+    key.color.setHex(night ? 0x94b6ff : 0xffefd6);
+    scene.fog.color.setHex(night ? 0x183154 : 0xd1dadf);
     scene.environmentIntensity = night ? .074 : .36;
     fountain.seasons.apply(season,night,small,camera.aspect<1?-1:1);
     renderer.shadowMap.needsUpdate = true;
@@ -175,7 +188,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       raycaster.setFromCamera(pointer,camera);
       fountain.seasons.touch(raycaster,coarse);
     },options);
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',refreshScene,options);
+    window.addEventListener('pageshow',refreshScene,options);
   }
 
   // Frame size in pixels, eye in metres, yaw and pitch in degrees,
@@ -190,11 +203,30 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     [1280, 504, 52.73378, 3.78752, -14.31539, -66.1, -3.74299, 428.55942, 54], // From the street
   ];
 
+  // Camera centres shared by street views, fitted to visible landmarks.
+  const street = (eye, yaw, focus) => [960,378,...eye,yaw,0,321.42,focus];
+  const kirova = [88.1,3.86,-10.65];
+  const junction = [-54.9,3.89,-13.6];
+  const shore = [-4.5,3.92,-30.18];
+  const school = [-55.5,3.82,17.4];
+  const streets = [
+    street(kirova,96.63,28),
+    street(junction,179.8,43),
+    street(shore,-97.29,37),
+    street(shore,5.28,24),
+    street(shore,132.34,14),
+    street(school,-109.6,35),
+    street(kirova,163.27,34),
+    street(school,43.28,17),
+    street([52.73378,3.78752,-14.31539],-26.1,31),
+    street(junction,85.28,34),
+  ];
+
   function frameFountain() {
     const aspect = camera.aspect;
     // Approximate photo poses in pond coordinates. Keep the eye fixed
     // on resize and vary the lens to include the photographed frame.
-    const reference = fountainPhotos[state.view - 8];
+    const reference = state.view >= 16 ? streets[state.view - 16] : fountainPhotos[state.view - 8];
     controls.minPolarAngle = reference ? .0001 : .035;
     controls.maxPolarAngle = reference ? Math.PI * .535 : Math.PI * .495;
     if (state.view === 15) {
@@ -217,16 +249,6 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       camera.fov = Math.min(87, THREE.MathUtils.radToDeg(2*Math.atan(Math.max(h,w/aspect)/(2*focal))));
       camera.updateProjectionMatrix();
       controls.maxDistance = 205;
-      return;
-    }
-    if (state.view === 16 || state.view === 17) {
-      const shops = state.view === 16;
-      initialPosition.set(...(shops?[98.6,3.2,-4]:[-51,3.78,-15])).multiplyScalar(.3432);
-      initialTarget.set(...(shops?[116,5.34,-3]:[-33.8,4.23,-55])).multiplyScalar(.3432);
-      camera.fov = THREE.MathUtils.clamp(2*Math.atan((shops?1.59:.87)/aspect)*180/Math.PI,38,91);
-      controls.maxPolarAngle = Math.PI*.535;
-      controls.maxDistance = 205;
-      camera.updateProjectionMatrix();
       return;
     }
     const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
@@ -254,7 +276,11 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     if (disposed) return;
     const { width, height } = host.getBoundingClientRect();
     if (!width || !height) return;
-    renderer.setSize(width, height, false);
+    // Assigning canvas.width even to its current value discards the frame.
+    if (canvas.width !== Math.floor(width * renderer.getPixelRatio()) ||
+        canvas.height !== Math.floor(height * renderer.getPixelRatio())) {
+      renderer.setSize(width, height, false);
+    }
     const atHome = fountain && camera.position.distanceTo(initialPosition) < 0.001;
     camera.aspect = width / height;
     if (fountain) {
@@ -495,7 +521,14 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       if (lastMinute !== Math.floor(Date.now()/60000)) refreshScene();
       fountain.seasons.update();
       const distance = camera.position.length();
-      scene.fog.density = .009 * (1-THREE.MathUtils.smoothstep(distance,40,107));
+      // Keep sub-centimetre layers distinct even in the aerial views.
+      const near = Math.max(.12, distance - 86);
+      if (camera.near !== near) {
+        camera.near = near;
+        camera.far = Math.max(220, distance + 100);
+        camera.updateProjectionMatrix();
+      }
+      scene.fog.density = .015 * (1-THREE.MathUtils.smoothstep(distance,40,107));
       audio.setDistance(distance);
     }
     renderer.render(scene, camera);
@@ -623,26 +656,22 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
           renderer.shadowMap.autoUpdate = false;
           renderer.shadowMap.needsUpdate = true;
           floor.visible = false;
-          sky.intensity = 1.88;
-          sky.color.setHex(0xd0e3ff);
-          key.intensity = 2.82;
-          fill.intensity = 1.37;
-          key.position.set(17,29,-18);
           key.target.position.set(0,0,8);
           scene.add(key.target);
-          key.shadow.camera.far = 86;
+          key.shadow.camera.far = 112;
           fill.position.set(-5,5,7);
-          key.shadow.camera.left = key.shadow.camera.bottom = -28;
-          key.shadow.camera.right = key.shadow.camera.top = 28;
+          key.shadow.camera.left = key.shadow.camera.bottom = -46;
+          key.shadow.camera.right = key.shadow.camera.top = 46;
           key.shadow.camera.updateProjectionMatrix();
           key.shadow.mapSize.set(2048,2048);
-          key.shadow.normalBias = 0.016;
-          renderer.toneMappingExposure = 0.93;
+          key.shadow.normalBias = .031;
+          key.shadow.radius = 2.3;
+          renderer.toneMappingExposure = 1.03;
           scene.environmentIntensity = 0.36;
           scene.background = new THREE.Color(0xd0e0e9);
           scene.fog = new THREE.FogExp2(0xb3c6d8,0.011);
-          camera.near = 0.045;
-          camera.far = 1200;
+          camera.near = .12;
+          camera.far = 220;
           camera.updateProjectionMatrix();
           controls.enablePan = true;
           controls.maxTargetRadius = 40;

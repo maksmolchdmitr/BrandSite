@@ -98,9 +98,24 @@ test('season and light can follow local time or be overridden independently',()=
     assert.deepEqual(resolveScene('auto','auto',date),{season,night:false});
     assert.deepEqual(resolveScene('summer','night',date),{season:'summer',night:true});
     date.setHours(19);
-    assert.equal(resolveScene('auto','auto',date,true).night,true);
+    assert.equal(resolveScene('auto','auto',date).night,month!==5);
     date.setHours(23);
     assert.deepEqual(resolveScene('summer','auto',date),{season:'summer',night:true});
+  }
+});
+
+test('the live scene follows midnight and the changing length of daylight',()=>{
+  const now=new Date(2026,1,28,23,59);
+  assert.deepEqual(resolveScene('auto','auto',now),{season:'winter',night:true});
+  now.setMinutes(60);
+  assert.deepEqual(resolveScene('auto','auto',now),{season:'spring',night:true});
+  for (const hour of [5,17]) {
+    const june=new Date(2026,5,21,hour);
+    const december=new Date(2026,11,21,hour);
+    assert.equal(resolveScene('auto','auto',june).night,false);
+    assert.equal(resolveScene('auto','auto',december).night,true);
+    assert.equal(resolveScene('auto','day',december).night,false);
+    assert.equal(resolveScene('winter','auto',june).night,false);
   }
 });
 

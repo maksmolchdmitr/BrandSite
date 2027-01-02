@@ -82,12 +82,16 @@ shows the entrance at 05:15, the opposite elevation at 05:25 and the park
 at 05:35. The earlier blue retaining wall predates the timber deck.
 Heights, ornament, planting and window positions are estimates. Cars, speculative
 street buildings and a likeness of the memorial bust are omitted.
-The scene is a summer reconstruction based on multiple dates and viewpoints.
+The geometry uses summer photographs from multiple dates and viewpoints.
+Of the 26 views, 11 approximate street panoramas at five camera centres,
+six match ground or aerial photographs and nine are free inspection views.
 No photographs of the site are bundled. The catalog poster is a WebP capture of the
 viewer canvas at 840 × 840.
 
 `fountainWater.js` uses a planar reflection, procedural ripples and ballistic
-particles. All water shaders share one clock so pausing freezes ripples and
+particles. Surface detail fades below the pixel footprint. Drops follow short
+projected trails so a subpixel highlight covers neighbouring pixels smoothly.
+All water shaders share one clock so pausing freezes ripples and
 droplets while leaving the camera usable.
 
 
@@ -126,7 +130,9 @@ to change season or light. Winter hides the pontoons and jets, stops water
 audio, removes foliage and adds branches, frost, ice and snowfall. Lighting,
 snow, petals and leaf colours are artistic seasonal variants. Tap open water
 away from the bowls to see a fish jump. Three quick taps start a light show.
-The hall clock follows the device clock. Auto uses local month and hour
-with the browser colour scheme at twilight. Weather density and drift adapt
+Both controls start in Auto. The hall clock and date display follow local
+device time, including after a background tab resumes. The month selects
+the season. Day length is estimated from the calendar date and latitude
+of Semyonov with noon at 12:00 on the device. Weather density and drift adapt
 to layout and pointer type. Hidden pages stop, and reduced motion starts
 paused. The scene does not request geolocation or send these inputs anywhere.

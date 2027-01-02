@@ -1,10 +1,16 @@
 import * as T from 'three';
 
 export const seasons = ['winter','spring','summer','autumn'];
-export function resolveScene(season, light, date, dark=false) {
-  const hour=date.getHours();
+export function resolveScene(season, light, date) {
+  // Approximate solar day at the pond's latitude, using the device's
+  // wall clock. UTC arithmetic here only counts days without DST shifts.
+  const year=date.getFullYear();
+  const day=(Date.UTC(year,date.getMonth(),date.getDate())-Date.UTC(year,0,0))/86400000;
+  const declination=.4091*Math.sin(2*Math.PI*(day-81)/365.25);
+  const halfDay=12/Math.PI*Math.acos(-Math.tan(56.788*Math.PI/180)*Math.tan(declination));
+  const hour=date.getHours()+date.getMinutes()/60;
   const liveSeason=seasons[Math.floor((date.getMonth()+1)%12/3)];
-  const night=hour<6 || hour>=20 || (dark && (hour<8 || hour>=18));
+  const night=Math.abs(hour-12)>halfDay;
   return {
     season: seasons.includes(season)?season:liveSeason,
     night: light==='auto'?night:light==='night',

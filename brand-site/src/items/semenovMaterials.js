@@ -52,7 +52,57 @@ const surfaces = {
   'Oiled larch': ['deck', .82, .31, 2.6, 'along'],
 };
 
+// Match the courses across adjoining pieces of wall, including the piers.
+// Filter fine mortar, cladding and mullion details before they become subpixel.
+function facadeFinish(material) {
+  const name=material.name;
+  const glass=name==='Window glass' || name==='Street glazing';
+  const masonry=name==='Ochre stucco' || name==='Block masonry';
+  const ribs=name==='Engine house';
+  const render=['Lime render','Cultural centre','School plaster','Salmon render'].includes(name);
+  if (!glass && !masonry && !ribs && !render) return;
+  material.customProgramCacheKey=()=> 'facade-'+name;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 facadePoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n facadePoint=position;');
+    shader.fragmentShader='varying vec3 facadePoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 site=facadePoint;
+      float u=site.x+site.z;
+      float y=site.y;
+      float grime=sin(u*2.+cos(y*1.6))*.022+sin(u*7.7+y*.75)*.018;
+      diffuseColor.rgb *= (.79+.21*smoothstep(1.3,3.8,y))*(1.+grime);
+      ${glass ? `
+        // Uneven reflection of sky above a darker belt of street trees.
+        float pane=sin(floor(u*1.1)*34.+floor(y/5.)*71.);
+        float skyline=sin(u*1.6)*.15+sin(u*4.9)*.055;
+        float sky=smoothstep(.35,.68,fract((y-.9)/4.3)+skyline);
+        diffuseColor.rgb *= .47+.87*sky+.21*pane;
+        diffuseColor.rgb += vec3(.024,.037,.054)*sky;
+      ` : ''}
+      ${masonry ? `
+        vec2 p=vec2(u/.27,y/.088);
+        vec2 w=fwidth(p);
+        p.x+=.5*mod(floor(p.y),2.);
+        vec2 edge=abs(fract(p+.5)-.5);
+        vec2 line=(1.-smoothstep(vec2(.016,.038)-w*.45,vec2(.036,.073)+w*.45,edge))
+                  *(1.-smoothstep(.26,.9,w));
+        float tile=fract(sin(dot(mod(floor(p),113.),vec2(12.74,63.73)))*2743.);
+        diffuseColor.rgb*=1.+.18*(tile-.5)*(1.-smoothstep(.4,1.4,w.y))-.26*max(line.x,line.y);
+      ` : ''}
+      ${ribs ? `
+        diffuseColor.rgb *= 1.+.125*cos(u*39.)*(1.-smoothstep(.016,.09,fwidth(u)));
+      ` : ''}
+    `);
+    if(glass) shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      totalEmissiveRadiance*=mix(.025,1.,smoothstep(-.1,.42,pane));
+    `);
+  };
+}
+
 export function applySurface(geometry,material,maps) {
+  facadeFinish(material);
   if (['Gilt bronze','Bright edges','Antique gold','Roofing','Roundwood','Block masonry'].includes(material.name)) {
     const {position, normal} = geometry.attributes;
     const colors = new Float32Array(position.count*3);
@@ -140,14 +190,14 @@ function twigTexture(rand) {
     } else {
       for (let j=0;j<14;j++) {
         const t = .11+j*.066;
-        const l = 7+rand()*14;
+        const l = 7+rand()*11;
         const value = .38+rand()*.58;
         ctx.save();
         ctx.translate(x+dx*length*t,y+dy*length*t);
         ctx.rotate(angle+(j%2 ? 1 : -1)*(.38+rand()*1.23));
         ctx.scale(l*(.48+rand()*.54),l);
         const grad=ctx.createLinearGradient(-.36,0,.33,0);
-        const shade = k => 'rgb('+[160,193,78].map(c=>Math.round(c*k*value)).join(',')+')';
+        const shade = k => 'rgb('+[143,174,79].map(c=>Math.round(c*k*value)).join(',')+')';
         grad.addColorStop(0,shade(.7));
         grad.addColorStop(.48,shade(1.05));
         grad.addColorStop(.54,shade(.86));
@@ -177,19 +227,26 @@ export function treeCrowns(trees,rand,finish,orb) {
   const mat = finish('Summer foliage',0xffffff);
   mat.side = T.DoubleSide;
   mat.map = twigTexture(rand);
-  mat.alphaTest = .34;
+  mat.alphaTest = .31;
   mat.alphaToCoverage = true;
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 siteLeaf;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       siteLeaf=(instanceMatrix * vec4(transformed,1.)).xyz;
       #include <project_vertex>
     `);
+    // Curve the lighting normals across each spray of leaves so an entire
+    // branch does not light up as one flat rectangle at a grazing angle.
+    shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
+      #include <beginnormal_vertex>
+      objectNormal=normalize(vec3(position.xy*1.7,.56));
+    `);
     shader.fragmentShader = 'varying vec3 siteLeaf;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 cell=floor(siteLeaf*15.);
       float stipple=fract(sin(dot(cell,vec3(3.57,13.8,4.6)))*3647.);
       float variation=fract(sin(dot(floor(siteLeaf*5.),vec3(4.,56.4,23.)))*1279.);
-      diffuseColor.rgb *= (.73+.59*pow(stipple,2.))*(.78+.4*variation);
+      float detail=1.-smoothstep(.022,.11,length(fwidth(siteLeaf)));
+      diffuseColor.rgb *= mix(.91,(.82+.42*stipple*stipple)*(.85+.32*variation),detail);
     `);
   };
   mat.roughness = .98;
@@ -202,10 +259,10 @@ export function treeCrowns(trees,rand,finish,orb) {
       #include <color_fragment>
       vec3 cell=floor(q*17.);
       float leaf=fract(sin(dot(cell,vec3(3.57,13.8,4.6)))*3647.);
-      diffuseColor.rgb *= .4+leaf*leaf*2.7;
+      diffuseColor.rgb *= mix(.94,.58+leaf*leaf*1.41,1.-smoothstep(.03,.13,length(fwidth(q))));
     `);
   };
-  const count = t => !t.shrub && Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?465:510) : 142;
+  const count = t => !t.shrub && Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?510:570) : (t.shrub?72:178);
   const canopy = new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,trees.reduce((v,t)=>v+count(t),0));
   canopy.name = 'Foliage';
   canopy.castShadow = canopy.receiveShadow = true;
@@ -214,32 +271,34 @@ export function treeCrowns(trees,rand,finish,orb) {
   let idx=0;
   for (const tree of trees) {
     const {x,y,z,r,clipped} = tree;
-    const height = clipped ? .58 : tree.shrub ? .76 : 1.01+rand()*.44;
+    const height = clipped ? .58 : tree.shrub ? .75 : 1.14+rand()*.48;
     const tilt=(rand()-.5)*.24;
-    const hue=.9+rand()*.34;
+    const hue=.81+rand()*.4;
+    const spread=clipped ? 1 : .86+rand()*.2;
+    const lean=rand()*6.28;
     const lobes=[];
     for (let j=0;j<18;j++) {
-      const a=j*2.4, b=(j+.5)/9-1, s=Math.sqrt(1-b*b);
-      const radius=clipped ? .684 : .55+rand()*.19;
-      const dx=s*radius*Math.sin(a), dz=s*radius*Math.cos(a);
+      const a=j*2.4+lean, b=(j+.5)/9-1, s=Math.sqrt(1-b*b);
+      const radius=clipped ? .69 : .48+rand()*.29;
+      const dx=s*radius*Math.sin(a)*spread, dz=s*radius*Math.cos(a);
       const dy=clipped?Math.max(-.295,b*radius):b*radius;
       lobes.push([dx,dy,dz]);
-      orb(inside,x+r*dx*.92,y+r*height*dy*.92,z+r*dz*.92,r*.339,r*height*.32,r*.339);
+      orb(inside,x+r*dx*.92,y+r*height*dy*.92,z+r*dz*.92,r*.293,r*height*.31,r*.296);
     }
     for (let i=0;i<count(tree);i++) {
       const [cx,cy,cz]=lobes[i%lobes.length];
       const a=rand()*Math.PI*2, b=2*rand()-1, s=Math.sqrt(1-b*b);
       const l=clipped ? .3+rand()*.059 : .29+rand()*.17;
       const dx=cx+s*l*Math.sin(a), dy=cy+l*b, dz=cz+s*l*Math.cos(a);
-      const size=r*(.31+.22*rand())*(count(tree)<300?1.24:1);
+      const size=r*(.275+.153*rand())*(count(tree)<300?1.15:1);
       dummy.position.set(x+r*(dx+dy*tilt),y+r*height*(clipped?Math.max(-.48,dy):dy),z+r*dz);
       dummy.rotation.set((rand()-.5)*1.95,Math.atan2(dx,dz)+rand()*1.7-.85,rand()*6.28,'YXZ');
       dummy.scale.set(size,size*(clipped ? .84 : 1.04),size);
       dummy.updateMatrix();
       canopy.setMatrixAt(idx,dummy.matrix);
-      const sun = Math.max(0, -.54*dx+.71*dy+.45*dz);
-      const shade = (.58+rand()*.63)*(.69+sun*1.08+dy*.31);
-      color.setRGB(shade*hue*(clipped?1.06:.68),shade*(clipped?1.15:.94),shade*(1.9-hue*.38));
+      const sun = Math.max(0, .43*dx+.72*dy-.54*dz);
+      const shade = (.62+rand()*.68)*(.59+sun*.62+dy*.26);
+      color.setRGB(shade*hue*(clipped?1.06:.68),shade*(clipped?1.15:.94),shade*(2.29-hue*.39));
       canopy.setColorAt(idx++,color);
     }
   }

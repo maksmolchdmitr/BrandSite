@@ -30,14 +30,6 @@
             <button class="primaryButton" type="button" @click="loadViewer">{{ $t('items.retry') }}</button>
           </div>
           <a v-if="isFountain && canControl" class="mapCredit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
-          <div v-if="isFountain && canControl" class="weatherControls">
-            <select :aria-label="$t('items.season')" :value="viewerState.season" @change="viewer?.setEnvironment($event.target.value, viewerState.light)">
-              <option v-for="name in ['spring','summer','autumn','winter','auto']" :key="name" :value="name">{{ $t('items.'+name) }}</option>
-            </select>
-            <select :aria-label="$t('items.lighting')" :value="viewerState.light" @change="viewer?.setEnvironment(viewerState.season, $event.target.value)">
-              <option v-for="name in ['day','night','auto']" :key="name" :value="name">{{ $t('items.'+name) }}</option>
-            </select>
-          </div>
           <div v-if="canControl" class="stageTopline">
             <span class="liveBadge"><span />{{ $t(isRunning ? (isFountain ? (viewerState.frozen ? 'items.frozenPond' : 'items.fountainLive') : 'items.live') : 'items.paused') }}</span>
             <div ref="viewButtons" class="viewButtons">
@@ -80,6 +72,15 @@
               <input type="range" min="0" max="100" :value="viewerState.volumes[channel]" @input="setVolume(channel, $event)" />
             </label>
           </div>
+          <div v-if="isFountain && canControl && !volumeOpen" class="weatherControls">
+            <span v-if="viewerState.season==='auto' || viewerState.light==='auto'" class="sceneTime">{{ viewerState.localTime }}</span>
+            <select :aria-label="$t('items.season')" :value="viewerState.season" @change="viewer?.setEnvironment($event.target.value, viewerState.light)">
+              <option v-for="name in ['spring','summer','autumn','winter','auto']" :key="name" :value="name">{{ $t('items.'+name) }}{{ name==='auto' ? ' · '+$t('items.'+viewerState.activeSeason) : '' }}</option>
+            </select>
+            <select :aria-label="$t('items.lighting')" :value="viewerState.light" @change="viewer?.setEnvironment(viewerState.season, $event.target.value)">
+              <option v-for="name in ['day','night','auto']" :key="name" :value="name">{{ $t('items.'+name) }}{{ name==='auto' ? ' · '+$t('items.'+viewerState.activeLight) : '' }}</option>
+            </select>
+          </div>
           <div class="controlHeading">
             <div class="playbackButtons">
               <button class="iconButton" type="button" :disabled="!canControl || viewerState.speed === 0" :aria-label="$t(isRunning ? 'items.pause' : 'items.play')" :title="$t(isRunning ? 'items.pause' : 'items.play')" @click="togglePlaying">
@@ -96,8 +97,6 @@
                 <option value="5">{{ $t('items.hallView') }}</option>
                 <option value="6">{{ $t('items.entranceView') }}</option>
                 <option value="7">{{ $t('items.parkView') }}</option>
-                <option value="16">{{ $t('items.kirovaView') }}</option>
-                <option value="17">{{ $t('items.fireView') }}</option>
                 <optgroup :label="$t('items.photoViews')">
                   <option value="8">{{ $t('items.jetsView') }}</option>
                   <option value="9">{{ $t('items.walkView') }}</option>
@@ -105,7 +104,19 @@
                   <option value="11">{{ $t('items.squareView') }}</option>
                   <option value="12">{{ $t('items.alleyView') }}</option>
                   <option value="13">{{ $t('items.aerialView') }}</option>
+                </optgroup>
+                <optgroup :label="$t('items.streetViews')">
                   <option value="14">{{ $t('items.streetView') }}</option>
+                  <option value="18">{{ $t('items.shoreStreet') }}</option>
+                  <option value="16">{{ $t('items.kirovaView') }}</option>
+                  <option value="17">{{ $t('items.fireView') }}</option>
+                  <option value="19">{{ $t('items.roadPond') }}</option>
+                  <option value="20">{{ $t('items.studioView') }}</option>
+                  <option value="21">{{ $t('items.schoolView') }}</option>
+                  <option value="22">{{ $t('items.sovietView') }}</option>
+                  <option value="23">{{ $t('items.parkStreet') }}</option>
+                  <option value="24">{{ $t('items.hallStreet') }}</option>
+                  <option value="25">{{ $t('items.farStreet') }}</option>
                 </optgroup>
               </select>
               <button class="soundButton" :aria-label="$t(soundLabel)" data-garden-sound type="button" :disabled="!canControl || viewerState.frozen" :aria-pressed="soundAudible"
@@ -337,13 +348,18 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 .itemCard:hover { transform: translateY(-3px); }
 .itemCard img { width: 100%; height: 235px; object-fit: contain; margin: 4px 0 16px; }
 .itemCard img.squarePoster { object-fit: cover; border-radius: 16px; }
-.weatherControls { position:absolute; bottom:10px; right:12px; display:flex; gap:4px; padding:4px; border-radius:17px; background:#132923e0; }
+.weatherControls { position:relative; width:fit-content; margin:0 0 7px auto; display:flex; gap:4px; padding:4px; border-radius:17px; background:#132923e0; }
 .weatherControls select { color:#fff; font:inherit; font-size:13px; padding:7px; cursor:pointer; border:0; border-radius:12px; background:#ffffff13; }
+.sceneTime { color:#fff; font-size:12px; font-variant-numeric:tabular-nums; align-self:center; padding:0 6px; }
+@media (max-width:640px) {
+  .stage.pond .mapCredit { bottom:111px; }
+  .sceneTime { position:absolute; bottom:100%; right:0; margin-bottom:3px; background:#132923e0; border-radius:12px; padding:3px 8px; }
+  .weatherControls select { max-width:32vw; }
+}
 .weatherControls option { color:#202d27; background:#fff; }
 @media(max-width:430px) {
-  .weatherControls { bottom:7px; right:5px; }
   .weatherControls select { padding:5px; font-size:12px; }
-  .stage.pond .mapCredit { left:5px; font-size:9px; }
+  .stage.pond .mapCredit { left:12px; font-size:9px; }
 }
 .mapCredit { position: absolute; bottom: 8px; left: 12px; padding: 3px 6px; background: #15241dba; color: white; text-decoration: none; font-size: 11px; border-radius: 5px; }
 .itemCard strong { margin-top: 7px; font-size: 28px; }

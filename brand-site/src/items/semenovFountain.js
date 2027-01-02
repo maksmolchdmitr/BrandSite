@@ -49,7 +49,7 @@ export function createFountain(maps = {}) {
   const lathe = (mat, path, n = 96, x = 0, z = 0) =>
     add(mat, new T.LatheGeometry(path.map(([r, h]) => new T.Vector2(r, h)), n), x, 0, z);
   const orb = (mat, x, y, z, w, h = w, d = w, a = 0, tilt = 0) =>
-    add(mat, (mat.name === 'Crown interior' ? new T.IcosahedronGeometry(1) :
+    add(mat, (mat.name === 'Crown interior' ? new T.IcosahedronGeometry(1,1) :
       new T.SphereGeometry(1, w < .05 ? 6 : 10, w < .05 ? 4 : 7)).scale(w, h, d), x, y, z, a, tilt);
   const box = (mat, x, y, z, w, h, d, a = 0) => add(mat, new T.BoxGeometry(w, h, d), x, y, z, a);
   const band = (mat, r, h, wire) => add(mat, new T.TorusGeometry(r, wire, 8, 144), 0, h, 0, 0, Math.PI / 2);
@@ -180,7 +180,8 @@ export function createFountain(maps = {}) {
         float h=clamp(n.y,0.,1.);
         vec2 st=vec2(atan(n.z,n.x)*.15915494+.55, .559+asin(h)*.272);
         vec3 color=available ? textureLod(panorama,st,0.5).rgb : vec3(.6,.79,.92);
-        vec3 horizon=mix(vec3(.59,.71,.78),color,smoothstep(.0,.119,h));
+        vec3 cloud=mix(color,vec3(.69,.75,.81),.36);
+        vec3 horizon=mix(vec3(.64,.72,.78),cloud,smoothstep(.0,.19,h));
         vec3 backdrop=mix(vec3(.009,.02,.025),vec3(.056,.097,.109),1.+n.y);
         float stars=step(.9988,fract(sin(dot(floor(n.xz*450.),vec2(13.7,51.13)))*4651.7))*smoothstep(.07,.53,h);
         horizon=mix(horizon,horizon*vec3(.014,.028,.072)+stars*.8,night);
