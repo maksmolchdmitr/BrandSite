@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clampSpeed, DETENT, pointerDialDelta, speedAfterTurn } from './dialControl.js';
-import { resolveScene } from './semenovSeasons.js';
+import { resolveScene, seasons } from './semenovSeasons.js';
 import { createFountainAudio, readFountainVolumes } from './fountainAudio.js';
 import { createGardenAudio, readGardenVolumes } from './gardenAudio.js';
 import { addGardenPaths } from './gardenPaths.js';
@@ -29,15 +29,10 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   let lastHover = 0;
   const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: false, audioReady: false, volumes: createFountain ? readFountainVolumes() : readGardenVolumes(), dragging: false, ready: false };
   state.frozen = false;
+  state.seasonChoice = 'auto';
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
-  // OrbitControls handles mouse, keyboard and pinch on a virtual boom.
-  // Street panoramas render from its fixed eye, using the boom length
-  // as a zoom lens. Panning and walking still translate the whole rig.
-  const streetCamera = camera.clone();
-  const panoramic = () => [3,5,6].includes(state.view) || (state.view>=8 && state.view<=12) || state.view===14 || state.view>=16;
-  const eyeCamera = () => panoramic() ? streetCamera : camera;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   // On 1x displays the thin rails and twigs can be smaller than a sample.
   // Downsample the complete frame, keeping native rendering on Retina.
@@ -157,7 +152,8 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       return;
     }
     fountain.seasons.clock(date.getHours(),date.getMinutes());
-    const {season,night} = resolveScene(date);
+    const {season,night} = resolveScene(date,state.seasonChoice);
+    state.season = season;
     const small = camera.aspect < 1 || window.matchMedia('(pointer: coarse)').matches;
     const signature = [season,night,small,camera.aspect<1].join('/');
     if (signature === previousScene) return;
@@ -198,7 +194,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     function project(e) {
       const r=canvas.getBoundingClientRect();
       pointer.set(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height);
-      raycaster.setFromCamera(pointer,eyeCamera());
+      raycaster.setFromCamera(pointer,camera);
     }
     canvas.addEventListener('pointerdown', e=>{
       if(!fountain || !onClockChange || !e.isPrimary || e.button!==0) return;
@@ -281,10 +277,8 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     // Approximate photo poses in pond coordinates. Keep the eye fixed
     // on resize and vary the lens to include the photographed frame.
     const reference = state.view >= 16 ? streets[state.view - 16] : fountainPhotos[state.view - 8];
-    controls.minDistance=.12;
-    controls.rotateSpeed=1;
     controls.minPolarAngle = reference ? .0001 : .035;
-    controls.maxPolarAngle = panoramic() ? Math.PI-.02 : reference ? Math.PI * .535 : Math.PI * .495;
+    controls.maxPolarAngle = reference ? Math.PI * .535 : Math.PI * .495;
     if (state.view === 15) {
       initialTarget.set(3.4,-4.5,7.2);
       const distance = Math.max(144,194/aspect);
@@ -304,8 +298,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       initialTarget.copy(initialPosition).addScaledVector(forward,focus*scale);
       camera.fov = Math.min(87, THREE.MathUtils.radToDeg(2*Math.atan(Math.max(h,w/aspect)/(2*focal))));
       camera.updateProjectionMatrix();
-      controls.minDistance = panoramic() ? focus*scale/8 : .12;
-      controls.maxDistance = panoramic() ? focus*scale*1.35 : 205;
+      controls.maxDistance = 205;
       return;
     }
     const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
@@ -324,8 +317,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     const width = state.view === 0 ? 1.53 : state.view === 5 ? 1.1 : state.view === 3 ? 1.17 : 0;
     camera.fov = THREE.MathUtils.clamp(2*Math.atan(.3153*width/aspect)*180/Math.PI,35,72);
     camera.updateProjectionMatrix();
-    if(panoramic()) controls.minDistance=preset.distance/8;
-    controls.maxDistance = panoramic() ? preset.distance*1.35 : Math.max(205,preset.distance*1.35);
+    controls.maxDistance = Math.max(205,preset.distance*1.35);
     initialTarget.set(...preset.target);
     initialPosition.set(...preset.direction).normalize().multiplyScalar(preset.distance).add(initialTarget);
   }
@@ -601,40 +593,30 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     }
     if(controls.enabled) controls.update(delta);
     if (state.ready && lastMinute !== Math.floor(Date.now()/60000)) refreshScene();
-    const eye=eyeCamera();
     if (fountain) {
-      if(panoramic()) {
-        eye.position.copy(initialPosition).add(controls.target).sub(initialTarget);
-        eye.quaternion.copy(camera.quaternion);
-        eye.aspect=camera.aspect;
-        eye.fov=camera.fov;
-        eye.zoom=initialPosition.distanceTo(initialTarget)/camera.position.distanceTo(controls.target);
-        eye.updateProjectionMatrix();
-        controls.rotateSpeed=-.44/eye.zoom;
-      }
       // A street camera can orbit below its target. Stop it before the
       // near plane slices through asphalt, including a zoom into the kerb.
-      const bank = Math.max(Math.abs(eye.position.x) - 10.6, Math.abs(eye.position.z) - 4.1);
+      const bank = Math.max(Math.abs(camera.position.x) - 10.6, Math.abs(camera.position.z) - 4.1);
       const floorY = .16 + .47 * THREE.MathUtils.smoothstep(bank, 0, .87);
-      if (eye.position.y < floorY) {
-        eye.position.y = floorY;
-        if(!panoramic()) eye.lookAt(controls.target);
+      if (camera.position.y < floorY) {
+        camera.position.y = floorY;
+        camera.lookAt(controls.target);
       }
-      const event=fountain.town.update(state.view,delta*effectiveSpeed(),eye);
+      const event=fountain.town.update(state.view,delta*effectiveSpeed(),camera);
       if(event) audio.effect(event.name,event.age);
-      fountain.seasons.update(eye,event ? undefined : audio.effect);
-      const distance = eye.position.length();
+      fountain.seasons.update(camera,event ? undefined : audio.effect);
+      const distance = camera.position.length();
       // Keep sub-centimetre layers distinct even in the aerial views.
-      const near = Math.max(.12, eye.position.y - 17, distance - 86);
-      if (eye.near !== near) {
-        eye.near = near;
-        eye.far = Math.max(220, distance + 100);
-        eye.updateProjectionMatrix();
+      const near = Math.max(.12, camera.position.y - 17, distance - 86);
+      if (camera.near !== near) {
+        camera.near = near;
+        camera.far = Math.max(220, distance + 100);
+        camera.updateProjectionMatrix();
       }
       scene.fog.density = .0105 * (1-THREE.MathUtils.smoothstep(distance,40,107));
-      audio.setListener(eye.position.x, eye.position.y, eye.position.z);
+      audio.setListener(camera.position.x, camera.position.y, camera.position.z);
     }
-    renderer.render(scene, eye);
+    renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);
   }
 
@@ -778,7 +760,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
           camera.far = 220;
           camera.updateProjectionMatrix();
           controls.enablePan = true;
-          controls.maxTargetRadius = 64;
+          controls.maxTargetRadius = 40;
           refreshScene();
           frameFountain();
         } else {
@@ -798,6 +780,15 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       }
     },
     setView,
+    setSeason(value) {
+      if (!fountain || (value !== 'auto' && !seasons.includes(value)) || state.seasonChoice===value) return;
+      state.seasonChoice=value;
+      // Switching between automatic and the current season can leave all
+      // render parameters unchanged. Still update the picker in that case.
+      const before=previousScene;
+      refreshScene();
+      if (before===previousScene) emit();
+    },
     setClock(minute) {
       if (minute !== null && (!Number.isInteger(minute) || minute < 0 || minute >= 1440)) return;
       manualMinute = minute;

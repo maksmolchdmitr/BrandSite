@@ -3,7 +3,13 @@ import { createSecrets } from './semenovSecrets.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const seasons = ['winter','spring','summer','autumn'];
-export function resolveScene(date) {
+export function resolveScene(date, selection='auto') {
+  const index=seasons.indexOf(selection);
+  // A manual season changes day length as well as vegetation. Preserve
+  // the displayed hour and never mutate the device date or hidden clock.
+  if (index!==-1) {
+    date=new Date(date.getFullYear(),index*3,15,date.getHours(),date.getMinutes());
+  }
   // Approximate solar day at the pond's latitude, using the device's
   // wall clock. UTC arithmetic here only counts days without DST shifts.
   const year=date.getFullYear();

@@ -65,6 +65,7 @@
                 <strong>{{ $t('items.cameraHelp') }}</strong>
                 <p>{{ $t('items.cameraKeyboard') }}</p>
                 <p>{{ $t('items.cameraGamepad') }}</p>
+                <p>{{ $t(isFountain ? 'items.townKeys' : 'items.gardenKeys') }}</p>
                 <p>{{ $t(item.help) }}</p>
               </div>
               <button class="iconButton" type="button" :title="$t('items.resetView')" :aria-label="$t('items.resetView')" @click="viewer?.resetView()">
@@ -93,12 +94,10 @@
                 <svg v-if="isRunning" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
                 <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z" /></svg>
               </button>
-              <select class="soundButton" :value="viewerState.view" :aria-label="$t('items.view')" @change="viewer?.setView(Number($event.target.value))">
-                <option v-for="[id, key] in item.views" :key="id" :value="id">{{ $t('items.' + key) }}</option>
-                <optgroup v-for="group in item.groups" :key="group.label" :label="$t('items.' + group.label)">
-                  <option v-for="[id, key] in group.views" :key="id" :value="id">{{ $t('items.' + key) }}</option>
-                </optgroup>
-              </select>
+              <ScenePicker :places="item.places" :view="viewerState.view"
+                :season="isFountain ? viewerState.season : undefined" :choice="viewerState.seasonChoice"
+                @open="volumeOpen = helpOpen = clockOpen = false"
+                @view="viewer?.setView($event)" @season="viewer?.setSeason($event)" />
               <button class="soundButton" :aria-label="$t(soundLabel)" data-garden-sound type="button" :disabled="!canControl" :aria-pressed="soundAudible"
                 :aria-expanded="volumeOpen"
                 :title="$t('items.volumeHint')"
@@ -124,39 +123,25 @@
 <script>
 import { defineComponent, markRaw } from 'vue';
 import SecretClock from '@/components/SecretClock.vue';
+import ScenePicker from '@/components/ScenePicker.vue';
+import { townPlaces, gardenPlaces } from '@/items/sceneOptions.js';
 import HeadBar from '@/components/HeadBar.vue';
 
 const items = [
   {
     slug: 'quiet-garden', name: 'items.gardenName', help: 'items.petRabbit', label: 'items.viewerLabel',
-    views: [[0, 'frontView'], [1, 'rightView'], [2, 'leftView'], [3, 'topView']],
+    places: gardenPlaces,
   },
   {
     slug: 'semenov-fountain', name: 'items.fountainName', help: 'items.fountainHelp', label: 'items.fountainLabel',
     credit: { url: 'https://www.openstreetmap.org/copyright', label: '© OpenStreetMap' },
-    views: [
-      [0, 'closeView'], [15, 'districtView'], [4, 'bowlsView'], [1, 'pondView'], [3, 'deckView'],
-      [2, 'topView'], [5, 'hallView'], [6, 'entranceView'], [7, 'parkView'],
-    ],
-    groups: [
-      {
-        label: 'photoViews',
-        views: [[8, 'jetsView'], [9, 'walkView'], [10, 'wingView'], [11, 'squareView'], [12, 'alleyView'], [13, 'aerialView']],
-      },
-      {
-        label: 'streetViews',
-        views: [
-          [14, 'streetView'], [18, 'shoreStreet'], [16, 'kirovaView'], [17, 'fireView'], [19, 'roadPond'],
-          [20, 'studioView'], [21, 'schoolView'], [22, 'sovietView'], [23, 'parkStreet'], [24, 'hallStreet'], [25, 'farStreet'],
-        ],
-      },
-    ],
+    places: townPlaces,
   },
 ];
 const catalogLink = { query: { page: 'items' } };
 
 export default defineComponent({
-  components: { HeadBar, SecretClock },
+  components: { HeadBar, SecretClock, ScenePicker },
   data() {
     return {
       items,
@@ -409,6 +394,9 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 .viewButtons { display: flex; gap: 8px; }
 .helpButton { font-weight: 700; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
 .helpPanel {
+  max-height: min(320px, 60svh);
+  overflow: auto;
+  overscroll-behavior: contain;
   position: absolute;
   z-index: 2;
   top: 50px;
@@ -457,9 +445,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .volumePanel input { width: 100%; margin: 0; accent-color: #647b50; }
 .controlHeading { display: flex; justify-content: flex-end; }
 .playbackButtons { display: flex; gap: 8px; }
-select.soundButton { width: 194px; min-width: 0; text-overflow: ellipsis; }
 button.soundButton { min-width: 150px; }
-select:focus-visible { outline: 3px solid #877bff; outline-offset: 4px; }
 .liveBadge span { background: #b7d590; }
 .audioWarning { color: #f5cd98; font-size: 14px; }
 @media (min-width: 769px) and (max-width: 1100px) {
@@ -480,13 +466,13 @@ select:focus-visible { outline: 3px solid #877bff; outline-offset: 4px; }
   .itemCard img { position: absolute; left: 8px; top: 8px; width: 80px; height: 80px; margin: 0; }
   .itemCard strong { font-size: 25px; }
   .exhibit { border-radius: 24px; }
+  .helpPanel { max-height: clamp(222px, 70svh - 138px, 352px); }
   .stage { height: 490px; max-height: 70svh; min-height: 360px; }
   .playbackButtons { margin-left: auto; }
   .mapCredit { left: 12px; bottom: 69px; font-size: 10px; }
   .stageTopline { left: 12px; right: 12px; }
   button.soundButton { min-width: 42px; }
-  select + .soundButton span { display: none; }
-  select.soundButton { max-width: min(45vw, calc(100vw - 166px)); }
+  button.soundButton span { display: none; }
   .exhibitControls { right: 12px; }
   .soundButton { font-size: 13px; padding: 0 10px; }
 }

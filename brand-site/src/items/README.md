@@ -130,7 +130,7 @@ simplifies rear elevations, street connections and areas outside the camera
 coverage. Tree placement and street furniture are approximate.
 
 Summer daylight is the comparison baseline. Season and light follow the clock
-automatically. Winter hides the pontoons and jets, stops water
+by default. Winter hides the pontoons and jets, stops water
 audio, removes foliage and adds branches, frost, ice and snowfall. Lighting,
 snow, petals and leaf colours are artistic seasonal variants. Tap open water
 away from the bowls to see a fish jump. Three quick taps start a light show.
@@ -140,6 +140,18 @@ the season. Day length is estimated from the calendar date and latitude
 of Semyonov with noon at 12:00 on the device. Weather density and drift adapt
 to layout and pointer type. Hidden pages stop, and reduced motion starts
 paused. The scene does not request geolocation or send these inputs anywhere.
+
+### Places and seasons
+
+In Semyonov, 1–9 select a place and 0 opens the whole model. Press the
+same digit again to cycle through that place's views. Use [ and ] to step
+through all 26 views in menu order. The garden uses 1–4 and the same brackets.
+Shortcuts use physical keys so Russian and English layouts work alike.
+
+The season menu and C / Shift+C cycle through Auto, winter, spring, summer
+and autumn. Manual choices use the 15th of January, April, July or October
+for daylight while retaining the clock time. Choose Auto or leave the
+exhibit to resume using the device date.
 
 ### Street geometry
 
@@ -154,8 +166,8 @@ are visual estimates. The cut edge intentionally omits distant blocks.
 ### Hidden clock
 
 Tap the playback badge five times to reveal the clock in either exhibit.
-The override controls local time of day until reset or navigation. The date
-and season stay automatic. The garden follows the same daylight calculation.
+The override controls local time of day until reset or navigation. Season selection
+is independent of the clock. The garden follows the same daylight calculation.
 At the pond, try 00:00, 04:04, 11:11, 12:34, 20:20 or 22:22. Tap the bronze
 or double-tap the pond in different seasons. The surprises share the
 animation clock, including pause and reduced-motion behaviour.
@@ -163,8 +175,8 @@ animation clock, including pause and reduced-motion behaviour.
 Drag the short hand for whole hours or turn the long hand through twelve
 to carry minutes in either direction. The same interaction works on the
 hall and Kirova clock faces. Tap a face to open the larger dial. The time
-field and arrow keys also work. Street and photo views use optical zoom
-from the chosen viewpoint. The overhead views still orbit the model.
+field and arrow keys also work. All views orbit their selected target. Zoom moves
+the camera towards or away from it, including in street and photo views.
 
 Double-tap while looking at the hall entrance, park, school, fire station,
 workshop or Kirova shops to reveal a local animation for ten seconds.
