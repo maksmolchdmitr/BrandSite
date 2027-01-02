@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clampSpeed, DETENT, pointerDialDelta, speedAfterTurn } from './dialControl.js';
+import { resolveScene } from './semenovSeasons.js';
 import { createFountainAudio } from './fountainAudio.js';
 import { createGardenAudio, readGardenVolumes } from './gardenAudio.js';
 import { addGardenPaths } from './gardenPaths.js';
@@ -27,6 +28,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
   let lastFrame = performance.now();
   let lastHover = 0;
   const state = { speed: 1, playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, view: 0, soundEnabled: !createFountain, audioReady: false, volumes: createFountain ? { water: 75 } : readGardenVolumes(), dragging: false, ready: false };
+  if (createFountain) Object.assign(state,{season:'summer',light:'day',frozen:false});
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
@@ -112,7 +114,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     url: waterUrl ?? `${import.meta.env.BASE_URL}items/semenov-fountain/water.mp3`,
     volumes: state.volumes,
     getTime: () => mixer?.time || 0,
-    getSpeed: effectiveSpeed,
+    getSpeed: () => state.frozen ? 0 : effectiveSpeed(),
     onReady: (ready) => {
       if (state.audioReady === ready) return;
       state.audioReady = ready;
@@ -124,6 +126,57 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       if (!disposed) onAudioError?.();
     },
   });
+
+  // No network requests or persisted device identifiers. Screen changes
+  // affect the density and drift of weather, never the positions of buildings.
+  let previousScene = '';
+  let lastMinute = -1;
+  function refreshScene() {
+    if (!fountain || disposed) return;
+    const date = new Date();
+    lastMinute = Math.floor(date.getTime()/60000);
+    fountain.seasons.clock(date.getHours(),date.getMinutes());
+    const {season,night} = resolveScene(state.season,state.light,date,window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const small = camera.aspect < 1 || window.matchMedia('(pointer: coarse)').matches;
+    const signature = [season,night,small,camera.aspect<1].join('/');
+    if (signature === previousScene) return;
+    previousScene = signature;
+    state.frozen = season === 'winter';
+    if (state.frozen && state.soundEnabled) {
+      state.soundEnabled = false;
+      audio.setEnabled(false);
+    }
+    sky.intensity = night ? .34 : 1.88;
+    key.intensity = night ? .61 : 2.82;
+    fill.intensity = night ? .19 : 1.37;
+    key.color.setHex(night ? 0x94b6ff : 0xffe1b3);
+    scene.fog.color.setHex(night ? 0x183154 : 0xb3c6d8);
+    scene.environmentIntensity = night ? .074 : .36;
+    fountain.seasons.apply(season,night,small,camera.aspect<1?-1:1);
+    renderer.shadowMap.needsUpdate = true;
+    audio.sync();
+    emit();
+  }
+  let waterPress = null;
+  if (createFountain) {
+    const options = {signal:abort.signal};
+    canvas.addEventListener('pointerdown', e=>{
+      waterPress = e.isPrimary && e.button===0 ? e : null;
+    },options);
+    canvas.addEventListener('pointercancel', ()=>{waterPress=null;},options);
+    canvas.addEventListener('pointerup', e=>{
+      const start = waterPress;
+      waterPress = null;
+      if (!start || !fountain || !effectiveSpeed() || start.pointerId!==e.pointerId) return;
+      const coarse = e.pointerType==='touch';
+      if (Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>(coarse?10:4)) return;
+      const rect=canvas.getBoundingClientRect();
+      pointer.set(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
+      raycaster.setFromCamera(pointer,camera);
+      fountain.seasons.touch(raycaster,coarse);
+    },options);
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',refreshScene,options);
+  }
 
   // Frame size in pixels, eye in metres, yaw and pitch in degrees,
   // focal length in pixels and distance to the orbit centre in metres.
@@ -144,6 +197,15 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     const reference = fountainPhotos[state.view - 8];
     controls.minPolarAngle = reference ? .0001 : .035;
     controls.maxPolarAngle = reference ? Math.PI * .535 : Math.PI * .495;
+    if (state.view === 15) {
+      initialTarget.set(3.4,-4.5,7.2);
+      const distance = Math.max(144,194/aspect);
+      initialPosition.set(-.42,.88,-1).normalize().multiplyScalar(distance).add(initialTarget);
+      camera.fov = 35;
+      camera.updateProjectionMatrix();
+      controls.maxDistance = Math.max(205,distance*1.25);
+      return;
+    }
     if (reference) {
       const [w,h,x,y,z,yaw,pitch,focal,focus] = reference;
       const scale = .39 * .88;
@@ -154,7 +216,17 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       initialTarget.copy(initialPosition).addScaledVector(forward,focus*scale);
       camera.fov = Math.min(87, THREE.MathUtils.radToDeg(2*Math.atan(Math.max(h,w/aspect)/(2*focal))));
       camera.updateProjectionMatrix();
-      controls.maxDistance = 70;
+      controls.maxDistance = 205;
+      return;
+    }
+    if (state.view === 16 || state.view === 17) {
+      const shops = state.view === 16;
+      initialPosition.set(...(shops?[90,3.8,-11]:[-51,3.78,-15])).multiplyScalar(.3432);
+      initialTarget.set(...(shops?[116,5.51,-4]:[-33.8,4.23,-55])).multiplyScalar(.3432);
+      camera.fov = THREE.MathUtils.clamp(2*Math.atan((shops?1.12:.87)/aspect)*180/Math.PI,38,86);
+      controls.maxPolarAngle = Math.PI*.535;
+      controls.maxDistance = 205;
+      camera.updateProjectionMatrix();
       return;
     }
     const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
@@ -173,7 +245,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     const width = state.view === 0 ? 1.53 : state.view === 5 ? 1.1 : state.view === 3 ? 1.17 : 0;
     camera.fov = THREE.MathUtils.clamp(2*Math.atan(.3153*width/aspect)*180/Math.PI,35,72);
     camera.updateProjectionMatrix();
-    controls.maxDistance = Math.max(70,preset.distance*1.35);
+    controls.maxDistance = Math.max(205,preset.distance*1.35);
     initialTarget.set(...preset.target);
     initialPosition.set(...preset.direction).normalize().multiplyScalar(preset.distance).add(initialTarget);
   }
@@ -187,6 +259,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     camera.aspect = width / height;
     if (fountain) {
       frameFountain();
+      refreshScene();
       if (atHome) { camera.position.copy(initialPosition); controls.target.copy(initialTarget); }
     }
     camera.updateProjectionMatrix();
@@ -418,7 +491,13 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     if (dial && dialRest) dial.quaternion.copy(dialRest).multiply(quaternion.setFromAxisAngle(dialAxis, dialAngle));
     moveCamera(delta);
     controls.update(delta);
-    if (fountain) audio.setDistance(camera.position.length());
+    if (fountain) {
+      if (lastMinute !== Math.floor(Date.now()/60000)) refreshScene();
+      fountain.seasons.update();
+      const distance = camera.position.length();
+      scene.fog.density = .009 * (1-THREE.MathUtils.smoothstep(distance,40,107));
+      audio.setDistance(distance);
+    }
     renderer.render(scene, camera);
     frame = requestAnimationFrame(tick);
   }
@@ -563,10 +642,11 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
           scene.background = new THREE.Color(0xd0e0e9);
           scene.fog = new THREE.FogExp2(0xb3c6d8,0.011);
           camera.near = 0.045;
-          camera.far = 400;
+          camera.far = 1200;
           camera.updateProjectionMatrix();
           controls.enablePan = true;
           controls.maxTargetRadius = 40;
+          refreshScene();
           frameFountain();
         } else {
           await loadGarden(url);
@@ -584,6 +664,13 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       }
     },
     setView,
+    setEnvironment(season,light) {
+      if (!fountain) return;
+      state.season=season;
+      state.light=light;
+      refreshScene();
+      emit();
+    },
     setPlaying(value) {
       state.playing = value;
       if (mixer) mixer.timeScale = effectiveSpeed();
@@ -595,6 +682,7 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
       emit();
     },
     toggleSound() {
+      if (state.frozen) return;
       if (!createFountain && state.soundEnabled && !state.audioReady) {
         void audio.activate();
         return;

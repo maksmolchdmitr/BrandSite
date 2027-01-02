@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { streetClearance } from './semenovDistrict.js';
 import { hallClearance } from './semenovArchitecture.js';
 
 // OSM ways 88887416, 205463102, 1076995309 and 1076995313,
@@ -20,7 +21,7 @@ function inWalk(x,z) {
   }));
 }
 
-export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,globe,wood,bark,top}) {
+export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iron,globe,wood,bark,top}) {
   const {sin,cos,PI}=Math;
   const [cx,cz]=centre;
   const bricks=finish('Park paving',0xa5abbf);
@@ -78,6 +79,7 @@ export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,glob
     for(let j=0;j<4;j++) orb(leaf,x+.2*rand(),ground+.09,z+.2*rand(),.059,.11+rand()*.15,.052,a+j,.67);
   }
   function globeLamp(x,z) {
+    lamps.push([x,z]);
     disk(iron,x,top+1.66,z,.041,3.32,10);
     disk(iron,x,top+.24,z,.095,.48,10);
     disk(iron,x,top+3.28,z,.107,.116,10);
@@ -119,7 +121,7 @@ export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,glob
   }
   // Evergreens visible beyond the portico and by the low pond-side wing.
   function spruce(x,z,h) {
-    if (hallClearance(x,z)<h*.23+.48) return;
+    if (Math.min(hallClearance(x,z),streetClearance(x,z))<h*.28+.48) return;
     disk(bark,x,top+h*.48,z,.103,h*.96,12);
     for(let j=0;j<23;j++) {
       const t=j/23, r=.225*h*(1-t**1.53);
@@ -137,5 +139,5 @@ export function buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,glob
       }
     }
   }
-  for(const [x,z,h] of [[30.5,76,11.8],[35.8,76.4,8.8],[41,75.2,9.97],[35.25,24.4,5.8],[21,-22.3,5.26],[7.3,-23.32,4.41],[-17,26.8,5.68]]) spruce(x,z,h);
+  for(const [x,z,h] of [[96,-26,4.7],[83,-23,4.35],[81,-17,4.5],[95,-9,4.9],[-71,-21,10.38],[-69,9,10.14],[-69,32,8.6],[-27,-43.1,4.81],[-25,-42,4.64],[30.5,76,11.8],[35.8,76.4,8.8],[41,75.2,9.97],[35.25,24.4,5.8],[21,-22.3,5.26],[7.3,-23.32,4.41],[-17,26.8,5.68]]) spruce(x,z,h);
 }

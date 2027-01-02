@@ -7,7 +7,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 // travelling waves and add smaller rings where the jets land.
 const pondShader = {
   ...Reflector.ReflectorShader,
-  uniforms: { ...Reflector.ReflectorShader.uniforms, time: { value: 0 }, sources: { value: null } },
+  uniforms: { ...Reflector.ReflectorShader.uniforms, time: { value: 0 }, sources: { value: null }, night:{value:0}, ice:{value:0}, show:{value:-30}, tap:{value:new T.Vector3(0,0,-30)} },
   vertexShader: `
     uniform mat4 textureMatrix;
     varying vec4 mirror;
@@ -21,6 +21,8 @@ const pondShader = {
     uniform sampler2D tDiffuse;
     uniform float time;
     uniform vec2 sources[6];
+    uniform float night, ice, show;
+    uniform vec3 tap;
     varying vec4 mirror;
     varying vec2 p;
     float noise(vec2 v) {
@@ -37,6 +39,10 @@ const pondShader = {
       float ripple = sin(41.*d-6.*t+w2*.3)*exp(-abs(d-1.6)*2.);
       float ring = sin(38.*r-5.8*t+w1*.4)*exp(-abs(r-2.)*1.7);
       vec2 slope = vec2(w2*.5+w3*.26+ring*.8, w1*.54+w3*.37+ripple+ring*.6);
+      float age=t-tap.z;
+      float ringDist=distance(p,tap.xy)-age*2.7;
+      float wave=exp(-abs(ringDist)*2.1)*cos(ringDist*16.)*(1.-smoothstep(.4,3.8,age));
+      slope+=vec2(wave, -wave);
       vec4 reflected = texture2D(tDiffuse,mirror.xy/mirror.w+slope*vec2(.006,.021));
       vec3 deep = vec3(.019,.028,.012);
       vec3 sky = vec3(.19,.25,.27);
@@ -56,6 +62,18 @@ const pondShader = {
       sparkle+=smoothstep(1.91,2.38,chop+w3+.25*w1)*.52;
       col += vec3(.69,.8,.82) *
              (foam*(.017+noise(floor(p*85.)+floor(time*13.))*.23)+sparkle*(.028+.32*fresnel));
+      float pulse=1.-smoothstep(5.,9.,t-show);
+      vec3 lights=.55+.45*cos(vec3(0.,2.1,4.2)+t*1.7+r*.96);
+      col+=.28*max(wave,0.);
+      col=mix(col,col*vec3(.18,.24,.43)+reflected.rgb*.36,night);
+      col+=(night*vec3(.03,.25,.49)+pulse*lights)*exp(-d*.84)*(.88+.25*w2);
+      if(ice>.5) {
+        float grain=noise(floor(p*48.));
+        float patchiness=smoothstep(-.4,.74,sin(p.x*.62+cos(p.y))+sin(p.y*.93)+grain*.51);
+        col=mix(vec3(.25,.42,.49),vec3(.8,.87,.96),.54*patchiness+grain*.19)+reflected.rgb*.12;
+        col*=mix(vec3(1.),vec3(.077,.13,.24),night);
+        col+=vec3(.24,.56,.83)*max(wave,0.);
+      }
       gl_FragColor = vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -77,7 +95,7 @@ export function createWater(model, bowls, floats, rand) {
   pond.name = 'Town pond';
   pond.rotation.x = -Math.PI/2;
   model.add(pond);
-  const { time, sources } = pond.material.uniforms;
+  const { time, sources, night, ice, tap, show } = pond.material.uniforms;
   sources.value = floats.map(([x,z]) => new T.Vector2(x,-z));
   const basin = new T.ShaderMaterial({
     uniforms: { time },
@@ -173,7 +191,7 @@ export function createWater(model, bowls, floats, rand) {
     }
   }
   const jets = new T.Mesh(mergeGeometries(streams),new T.ShaderMaterial({
-    uniforms: { time }, transparent: true, depthWrite: false,
+    uniforms: { time, night, show }, transparent: true, depthWrite: false,
     vertexShader: `
       varying vec2 v;
       void main() {
@@ -181,11 +199,12 @@ export function createWater(model, bowls, floats, rand) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }`,
     fragmentShader: `
-      uniform float time;
+      uniform float time,night,show;
       varying vec2 v;
       void main() {
         float glint = .5+.5*sin(v.x*46.-time*27.+v.y*8.);
-        vec3 c = vec3(.79,.88,.95);
+        vec3 c = mix(vec3(.79,.88,.95),vec3(.11,.7,1.),night);
+        c=mix(c,.58+.51*cos(vec3(0.,2.1,4.2)+time*2.+v.x*6.),1.-smoothstep(5.,9.,time-show));
         gl_FragColor = vec4(c, (.26+.49*glint)*(1.-smoothstep(.38,1.,v.x)));
         #include <colorspace_fragment>
       }`,
@@ -197,10 +216,10 @@ export function createWater(model, bowls, floats, rand) {
   geo.setAttribute('velocity',new T.Float32BufferAttribute(velocities,3));
   geo.setAttribute('params',new T.Float32BufferAttribute(params,4));
   const drops = new T.Points(geo,new T.ShaderMaterial({
-    uniforms: { time, pixels: { value: 600 } },
+    uniforms: { time, night, show, pixels: { value: 600 } },
     transparent: true, depthWrite: false,
     vertexShader: `
-      uniform float time, pixels;
+      uniform float time, pixels, night, show;
       attribute vec3 velocity;
       attribute vec4 params;
       varying vec4 tint;
@@ -218,6 +237,8 @@ export function createWater(model, bowls, floats, rand) {
         float size = params.z * pixels / max(.02,gl_Position.w);
         gl_PointSize = clamp(size,1.05,14.);
         vec3 day = mix(vec3(.46,.79,.92),vec3(1.8,2.,2.),.5+.5*flicker);
+        day=mix(day,vec3(.11,.64,1.4)*(.96+.59*flicker),night);
+        day=mix(day,.73+.72*cos(vec3(0.,2.1,4.2)+time*2.+length(p.xz)*.74+p.y),1.-smoothstep(5.,9.,time-show));
         tint = vec4(day,params.w*min(1.,size)*(.73+.26*flicker));
       }`,
     fragmentShader: `
@@ -237,5 +258,5 @@ export function createWater(model, bowls, floats, rand) {
     drops.material.uniforms.pixels.value = h * 0.5 * camera.projectionMatrix.elements[5] * model.scale.x;
   };
   model.add(drops);
-  return { animate(delta) { time.value += delta; }, dispose() { pond.getRenderTarget().dispose(); } };
+  return { pond,time,night,ice,tap,show, animate(delta) { time.value += delta; }, dispose() { pond.getRenderTarget().dispose(); } };
 }

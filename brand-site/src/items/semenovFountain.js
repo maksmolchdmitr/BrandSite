@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBanks, floats, metres } from './semenovPond.js';
 import { applySurface, loadSurfaces } from './semenovMaterials.js';
+import { createSeasons } from './semenovSeasons.js';
 import { createWater } from './fountainWater.js';
 
 const tau = Math.PI * 2;
@@ -108,6 +109,7 @@ export function createFountain(maps = {}) {
   orb(gold,0,3.96,0,0.134,0.09,0.134);
   circle(10, a => orb(highlight,sin(a)*0.113,4.01,cos(a)*0.113,0.036,0.085,0.028,a,0.6));
 
+  flush(model);
   const jets = floats.map(([x,z]) => [x*metres,z*metres]);
   for (const [x,z] of jets) {
     disk(stone,x,0.011,z,0.676,0.077);
@@ -135,38 +137,61 @@ export function createFountain(maps = {}) {
     }
     batches.clear();
   }
-  flush(model);
+  const pontoons=new T.Group();
+  pontoons.name='Floating nozzles';
+  flush(pontoons);
+  model.add(pontoons);
   const banks = new T.Group();
   banks.name = 'Lenin Square';
   banks.scale.setScalar(metres);
   banks.add(buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,wood,globe}));
   flush(banks);
   model.add(banks);
+  // The actual hands are separate so they can follow local browser time.
+  const hands = [0.61,0.87].map((length,i)=>{
+    const hand=new T.Mesh(new T.BoxGeometry(i?.054:.082,length,.06).translate(0,length*.5,0),iron);
+    hand.name=i?'Minute hand':'Hour hand';
+    hand.position.set(23.17,10.32,80.78+i*.06);
+    banks.add(hand);
+    return hand;
+  });
+  function clock(hours,minutes) {
+    hands[0].rotation.z=-tau*(hours+minutes/60)/12;
+    hands[1].rotation.z=-tau*minutes/60;
+  }
+  clock(10,55);
   // Sample only the sky above the horizon. Buildings and ground are modelled.
-  const sky = new T.Mesh(new T.SphereGeometry(640,32,16),new T.ShaderMaterial({
-    uniforms: { panorama: {value:maps.sky}, available: {value:!!maps.sky} },
+  const sky = new T.Mesh(new T.SphereGeometry(6,32,16),new T.ShaderMaterial({
+    uniforms: { night:{value:0}, panorama: {value:maps.sky}, available: {value:!!maps.sky} },
     side: T.BackSide, depthWrite: false,
     vertexShader: `
       varying vec3 dir;
       void main() {
         dir = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix)*dir,1.)).xyww;
       }`,
     fragmentShader: `
       uniform sampler2D panorama;
       uniform bool available;
+      uniform float night;
       varying vec3 dir;
       void main() {
         vec3 n=normalize(dir);
         float h=clamp(n.y,0.,1.);
         vec2 st=vec2(atan(n.z,n.x)*.15915494+.55, .559+asin(h)*.272);
         vec3 color=available ? textureLod(panorama,st,0.5).rgb : vec3(.6,.79,.92);
-        gl_FragColor=vec4(mix(vec3(.59,.71,.78),color,smoothstep(.0,.119,h)),1.);
+        vec3 horizon=mix(vec3(.59,.71,.78),color,smoothstep(.0,.119,h));
+        vec3 backdrop=mix(vec3(.009,.02,.025),vec3(.056,.097,.109),1.+n.y);
+        float stars=step(.9988,fract(sin(dot(floor(n.xz*450.),vec2(13.7,51.13)))*4651.7))*smoothstep(.07,.53,h);
+        horizon=mix(horizon,horizon*vec3(.014,.028,.072)+stars*.8,night);
+        gl_FragColor=vec4(mix(backdrop,horizon,smoothstep(-.38,-.045,n.y)),1.);
         #include <colorspace_fragment>
       }`,
   }));
+  sky.frustumCulled = false;
   sky.name = 'Daylight';
   model.add(sky);
   const water = createWater(model, bowls, jets, rand);
-  return { model, animate: water.animate, dispose() { water.dispose(); maps.sky?.dispose(); } };
+  const seasons=createSeasons(model,water,sky,clock);
+  return { model, seasons, animate: water.animate, dispose() { water.dispose(); maps.sky?.dispose(); } };
 }

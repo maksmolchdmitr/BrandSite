@@ -1,4 +1,6 @@
-import { Matrix4, Vector3 } from 'three';
+import { resolveScene } from './semenovSeasons.js';
+import { outline, streetClearance } from './semenovDistrict.js';
+import { Matrix4, Vector3, Raycaster } from 'three';
 import { hallClearance } from './semenovArchitecture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -67,24 +69,85 @@ test('all seven local surface maps are valid WebP containers', async () => {
   }
 });
 
-test('trunks, branches and even the corners of leaf cards clear the cultural centre', () => {
+test('trunks, branches and even the corners of leaf cards clear the hall and all street facades', () => {
   const {model,dispose} = createFountain();
   const point = new Vector3();
   const instance = new Matrix4();
-  for (const name of ['Trunks','Limewash','Crown interior','Foliage','Spruce','New growth']) {
+  for (const name of ['Trunks','Limewash','Crown interior','Foliage','Spruce','New growth','Bare branches']) {
     const mesh = model.getObjectByName(name);
     assert.ok(mesh, name);
     const positions = mesh.geometry.attributes.position;
     let clearance = Infinity;
     for (let i=0; i<(mesh.isInstancedMesh ? mesh.count : 1); i++) {
       if (mesh.isInstancedMesh) mesh.getMatrixAt(i,instance);
+      else instance.identity();
       for (let j=0; j<positions.count; j++) {
         point.fromBufferAttribute(positions,j).applyMatrix4(instance);
-        clearance = Math.min(clearance,hallClearance(point.x,point.z));
+        clearance = Math.min(clearance,hallClearance(point.x,point.z),streetClearance(point.x,point.z));
       }
     }
     assert.ok(clearance > .48, name + ' too close to the facade at ' + clearance);
   }
   assert.equal(model.getObjectByName('Paint'),undefined);
+  dispose();
+});
+
+test('season and light can follow local time or be overridden independently',()=>{
+  for (const [month,season] of [[11,'winter'],[0,'winter'],[2,'spring'],[5,'summer'],[8,'autumn']]) {
+    const date=new Date(2026,month,17,13,0);
+    assert.deepEqual(resolveScene('auto','auto',date),{season,night:false});
+    assert.deepEqual(resolveScene('summer','night',date),{season:'summer',night:true});
+    date.setHours(19);
+    assert.equal(resolveScene('auto','auto',date,true).night,true);
+    date.setHours(23);
+    assert.deepEqual(resolveScene('summer','auto',date),{season:'summer',night:true});
+  }
+});
+
+test('winter stows the pontoons, and the water responds to taps after thawing',()=>{
+  const {model,seasons,animate,dispose}=createFountain();
+  const mesh=name=>model.getObjectByName(name);
+  const u=mesh('Town pond').material.uniforms;
+  seasons.apply('winter',true,false,1);
+  assert.equal(u.ice.value,1);
+  assert.equal(u.night.value,1);
+  assert.ok(mesh('Bare branches').visible && mesh('Lantern light').visible);
+  for(const name of ['Floating nozzles','Jets','Spray','Foliage']) assert.equal(mesh(name).visible,false);
+  seasons.apply('summer',false,false,1);
+  model.updateMatrixWorld(true);
+  assert.equal(u.ice.value,0);
+  assert.ok(mesh('Floating nozzles').visible && mesh('Jets').visible);
+  const ray=new Raycaster(new Vector3(3,10,0),new Vector3(0,-1,0));
+  for(let i=0;i<3;i++) seasons.touch(ray,false);
+  assert.equal(u.show.value,0);
+  animate(.41);
+  seasons.update();
+  assert.ok(mesh('Golden visitor').visible && mesh('Golden visitor').position.y>.9);
+  animate(1);
+  seasons.update();
+  assert.equal(mesh('Golden visitor').visible,false);
+  dispose();
+});
+
+test('the plinth leaves the water open and contains the street geometry',()=>{
+  const {model,dispose}=createFountain();
+  for(const name of ['Stone rim','Brass inlay','Slate foundation','Recessed foot']) {
+    const g=model.getObjectByName(name).geometry;
+    g.computeBoundingBox();
+    assert.ok(g.boundingBox.max.y < 0,name);
+  }
+  for(const mesh of model.getObjectByName('Lenin Square').children) {
+    if(!mesh.isMesh || ['Stone rim','Brass inlay','Slate foundation','Recessed foot'].includes(mesh.name)) continue;
+    const p=mesh.geometry.attributes.position;
+    let overhang=0;
+    for(let i=0;i<outline.length;i++) {
+      const [x,z]=outline[i], [u,v]=outline[(i+1)%outline.length];
+      const width=Math.hypot(u-x,v-z);
+      for(let j=0;j<p.count;j++) {
+        overhang=Math.max(overhang,((p.getX(j)-x)*(v-z)-(p.getZ(j)-z)*(u-x))/width);
+      }
+    }
+    assert.ok(overhang<.01,mesh.name+' overhangs the plinth by '+overhang);
+  }
   dispose();
 });

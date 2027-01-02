@@ -103,3 +103,30 @@ The material samples are [Wood Planks Grey](https://polyhaven.com/a/wood_planks_
 [Brick Pavement](https://polyhaven.com/a/brick_pavement) and
 [Plastered Wall 05](https://polyhaven.com/a/plastered_wall_05).
 Foliage, sign lettering and modelling details are generated in the browser.
+
+### Street model and interaction
+
+The whole-model view and the two street views bring the total to 18.
+The model is grouped on a closed, chamfered plinth with a brass edge.
+The web viewer keeps moving parts, vegetation, water and materials separate
+under one root so they can be animated and switched independently.
+
+Street-facing sections were compared visually with Yandex panoramas on
+[Kirova](https://yandex.ru/maps/?panorama%5Bpoint%5D=44.490119%2C56.787782&panorama%5Bdirection%5D=240.649252%2C0&panorama%5Bfull%5D=true),
+[by the station](https://yandex.ru/maps/?panorama%5Bpoint%5D=44.492228%2C56.788377&panorama%5Bdirection%5D=158.482152%2C0&panorama%5Bfull%5D=true),
+[by the studio](https://yandex.ru/maps/?panorama%5Bpoint%5D=44.491682%2C56.788010&panorama%5Bdirection%5D=207.944867%2C0&panorama%5Bfull%5D=true)
+and [on Sverdlova](https://yandex.ru/maps/?panorama%5Bpoint%5D=44.492036%2C56.788633&panorama%5Bdirection%5D=81.339773%2C0&panorama%5Bfull%5D=true).
+OpenStreetMap ways 114688967, 1300871729, 137845158, 137845202, 137845200,
+137845201 and 106647873 informed the footprint approximations. The model
+simplifies rear elevations, street connections and areas outside the camera
+coverage. Tree placement and street furniture are approximate.
+
+Summer daylight is the comparison baseline. Use the two independent controls
+to change season or light. Winter hides the pontoons and jets, stops water
+audio, removes foliage and adds branches, frost, ice and snowfall. Lighting,
+snow, petals and leaf colours are artistic seasonal variants. Tap open water
+away from the bowls to see a fish jump. Three quick taps start a light show.
+The hall clock follows the device clock. Auto uses local month and hour
+with the browser colour scheme at twilight. Weather density and drift adapt
+to layout and pointer type. Hidden pages stop, and reduced motion starts
+paused. The scene does not request geolocation or send these inputs anywhere.

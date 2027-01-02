@@ -213,8 +213,7 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
     const a=i*PI/6;
     add(iron,new T.BoxGeometry(.045,.15,.046).rotateZ(-a),23.17+.85*sin(a),10.32+.85*cos(a),80.71);
   }
-  line(iron,[[22.68,10.65,80.76],[23.17,10.32,80.76]],.045,1);
-  line(iron,[[23.17,10.32,80.77],[22.87,11.13,80.77]],.028,1);
+
   // Two antenna silhouettes on the skyline in the summer deck photograph.
   for(let k=0;k<4;k++) {
     function corner(i,h) {
@@ -229,7 +228,7 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
     }
   }
   for(const y of [25,38,43]) disk(zinc,53,y,-72,1.54,.18,12);
-  disk(zinc,57,12.5,-47,.21,23,12);
-  disk(zinc,57,23.5,-47,1.19,.25,16);
-  for (let i=0;i<7;i++) disk(zinc,57+sin(i),24.27,-47+cos(i),.047,1.43,6);
+  disk(zinc,55,12.5,-60,.21,23,12);
+  disk(zinc,55,23.5,-60,1.19,.25,16);
+  for (let i=0;i<7;i++) disk(zinc,55+sin(i),24.27,-60+cos(i),.047,1.43,6);
 }

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { winterTwigs, lanternPools } from './semenovSeasons.js';
+import { buildPlinth, buildDistrict, streetClearance } from './semenovDistrict.js';
 import { buildPark } from './semenovPark.js';
 import { buildPerimeter, hallClearance } from './semenovArchitecture.js';
 import { treeCrowns } from './semenovMaterials.js';
@@ -117,7 +119,9 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     for (let i=0;i<5;i++) box(wood,x,top+.48,z-.22+i*.11,2.77,.048,.095);
     for (let i=0;i<4;i++) box(wood,x,top+.625+i*.112,z+s*.222,2.77,.097,.046);
   }
+  const lamps=[];
   function lamp(x,z,triple=false) {
+    lamps.push([x,z]);
     const h = top+(triple ? 4.65 : 3.34);
     lathe(iron,[[.16,top],[.155,top+.21],[.1,top+.28],[.084,top+.7],[.05,top+.88],
       [.043,h-.4],[.093,h-.34],[.092,h-.3],[0,h-.3]],12,x,z);
@@ -197,26 +201,30 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     }
   }
   const trees = [];
+  const tips=[];
   function tree(x,z,h,r,clipped) {
     // A tilted leaf card can extend up to 1.7 crown radii. Keep a
     // further metre free for eaves, downpipes and the entrance canopy.
-    r = Math.min(r, (hallClearance(x,z)-1)/1.73);
+    r = Math.min(r, (Math.min(hallClearance(x,z),streetClearance(x,z))-1)/1.73);
     if (r<1 || trees.some(t=>Math.hypot(t.x-x,t.z-z)<1.76)) return;
     const y = top+(clipped ? h : Math.max(h,r*1.83+1.24));
     trees.push({x,y,z,r,clipped});
     if (clipped) box(grass,x,top+.012,z,1.76,.026,1.76);
     lathe(bark,[[r*.086,1],[r*.065,top+.28],[r*.04,y]],9,x,z);
     if (!clipped) disk(pale,x,top+.54,z,r*.069,1.08,9);
+    tips.push([x,y,z,r,rand()*6.28,clipped]);
     for(let i=0;i<6;i++) {
       const a = i*2.39;
+      const end=[x+.66*r*sin(a),y+.28*r*rand(),z+.66*r*cos(a)];
+      tips.push([...end,r,a,clipped]);
       line(bark,[[x,y-h*.52,z],[x+.23*r*sin(a),y-h*.26,z+.23*r*cos(a)],
-        [x+.66*r*sin(a),y+.28*r*rand(),z+.66*r*cos(a)]],r*.018,4);
+        end],r*.018,4);
     }
   }
   for(const s of [-1,1]) {
     for(const x of [-18.65,-7.22,4.21,15.64,27.07]) {
       if ((x===15.64 && s===-1) || (x===27.07 && s===-1)) continue;
-      const rad = x===27.07 && s>0 ? 1.28 : 2.02+rand()*.39;
+      const rad = x===27.07 && s>0 ? 1.28 : (x===-7.22 && s>0 ? 3.17 : 2.02)+rand()*.39;
       tree(x,s*19.52,1.67+rad*.68,rad,true);
     }
     for (const z of [-8,8]) tree(40*s,z,2.96,2.08,true);
@@ -241,9 +249,9 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
 
   tree(28,22.58,2.55,1.38,true);
   const park = finish('Park grass',0x8bc270);
-  slab(park,rectangle(128,114),rectangle(49,25),1.01,1.3);
-  box(asphalt,0,1.068,-29.3,156,.12,8.52);
-  box(asphalt,55,1.069,-13,11.8,.12,58);
+  buildPlinth({add,finish,park,rectangle,slab});
+  box(asphalt,-9,1.068,-29.3,90,.12,8.52);
+
   const chalk=finish('White kerbstones',0xf3ecd1);
   const black=finish('Painted kerbstones',0x4b4d46);
   for(let i=0;i<47;i++) box(i%2?chalk:black,i-21.5,1.205,-25.03,.993,.178,.182);
@@ -257,7 +265,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     for(const k of [-1,1]) {
       box(blue,x+k*.033,4.14,z,.672,.672,.018,yaw);
       const triangle=new T.Shape([new T.Vector2(-.3,-.25),new T.Vector2(.3,-.25),new T.Vector2(0,.27)]);
-      add(chalk,new T.ShapeGeometry(triangle),x+k*.048,4.14,z,yaw*k);
+      add(chalk,new T.ShapeGeometry(triangle),x+k*.048,4.14,z,k*PI/2);
       const m=x+k*.057;
       orb(iron,m,4.226,z,.029);
       line(iron,[[m,4.19,z],[m,4.082,z-.022],[m,3.99,z+.083]],.016,3);
@@ -265,14 +273,14 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
       for(let j=-2;j<3;j++) box(iron,m,3.957,z+j*.088,.012,.033,.053);
     }
   }
-  box(asphalt,-55,1.066,0,9,.12,180);
-  box(path,0,1.133,-37.4,116,.12,7.36);
+  box(asphalt,-55,1.066,13,9,.12,74);
+  box(path,-21,1.133,-37.22,77,.12,6.45);
   box(park,-20.3,1.136,52.7,62,.28,60);
   box(path,35,1.18,54,50,.2,58);
   box(path,9,1.184,45.4,9,.2,12.4);
   box(path,20,1.183,85.3,65,.2,5);
   box(park,39.3,1.288,72.4,23.1,.066,17.1);
-  box(finish('Town square',0xb7d2ef),0,1.146,119,124,.12,63);
+  box(finish('Town square',0xb7d2ef),1,1.146,111.62,111,.12,48.25);
   for(let i=0;i<33;i++) box(i%2?ochre:black,7.8+i*1.48,1.237,87.79,1.477,.145,.2);
   for(const z of [94.2,99.4]) box(chalk,26,1.21,z,57,.01,.084);
   for(const x of [3,5.6,8.2,10.8,13.4,16,18.6,21.2,23.8,26.4,29,31.6,34.2,36.8,39.4,42,44.6,47.2]) box(chalk,x,1.211,96.8,.075,.009,5.2);
@@ -286,7 +294,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   tree(2,26.4,8.68,3.26,false);
   tree(-9.45,21.9,7.28,3.81,false);
   buildPerimeter({add,box,orb,disk,line,finish,iron});
-  buildPark({add,box,disk,orb,line,tree,finish,rand,path,iron,globe,wood,bark,top});
+  buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iron,globe,wood,bark,top});
   // The tall, irregular row behind the clipped trees is visible from
   // both staircases. Keep the unrecorded street frontage open.
   for(const [x,z,h,r] of [[45,-37,10,3.87],[41,-38,8.67,4.1],[38,-37,6.56,3.21],
@@ -294,7 +302,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     [-46,21,8.31,4.15],[-47,26,8.47,3.89],[-40,24,7.2,3.34],[-36,25,8.11,4.55]]) {
     tree(x,z,h,r,false);
   }
-  for(const [x,z,h,r] of [[48,-37,11,4.91],[34,-39,8,4.12],[28,-40,9,4.1],[22,-38,7.8,3.57],
+  for(const [x,z,h,r] of [[48,-37,11,4.91],[34,-39,8,4.12],[32,-37,9,3.7],[15,-37,7.8,3.57],
     [-46,7,9.3,4.63],[-45,17,8,3.76],[-44,31,9.51,4.59],[-40,38,7.65,4.16],
     [55.65,66.8,9.5,4.38],[55,71.5,8,3.8],[68,67,9.5,4.38],[70,72,8.35,4.6],[67,77,8.67,4.15],[64,81,8.5,4.18]]) {
     tree(x,z,h,r,false);
@@ -303,11 +311,13 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   for(let i=0;i<27;i++) {
     trees.push({x:-49+rand()*1.37, y:1.75+rand()*.71, z:6+i*1.36, r:1.3+rand()*.53, shrub:true});
   }
+  buildDistrict({add,box,line,disk,orb,finish,iron,asphalt,park,path,chalk,tree,rand});
   const canopy = treeCrowns(trees,rand,finish,orb);
   // Diffuse occlusion immediately below the trunks, benches and hedgerows.
   const contacts = new T.Group();
   contacts.name = 'Planting and shadows';
   contacts.add(canopy);
+  contacts.add(winterTwigs(tips),lanternPools(lamps));
   const spots = trees.map(t => [t.x,t.z,t.r*1.62,t.r*1.62,t.clipped?1.297:1.335]);
   for(const s of [-1,1]) for(const x of [-15.3,-3.87,7.56]) spots.push([x,s*19.22,4.9,1.6,1.296]);
   spots.push([18.86,19.22,4.9,1.6,1.296]);
