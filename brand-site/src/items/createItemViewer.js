@@ -221,9 +221,9 @@ export function createItemViewer(host, { createFountain, waterUrl, label, onStat
     }
     if (state.view === 16 || state.view === 17) {
       const shops = state.view === 16;
-      initialPosition.set(...(shops?[90,3.8,-11]:[-51,3.78,-15])).multiplyScalar(.3432);
-      initialTarget.set(...(shops?[116,5.51,-4]:[-33.8,4.23,-55])).multiplyScalar(.3432);
-      camera.fov = THREE.MathUtils.clamp(2*Math.atan((shops?1.12:.87)/aspect)*180/Math.PI,38,86);
+      initialPosition.set(...(shops?[98.6,3.2,-4]:[-51,3.78,-15])).multiplyScalar(.3432);
+      initialTarget.set(...(shops?[116,5.34,-3]:[-33.8,4.23,-55])).multiplyScalar(.3432);
+      camera.fov = THREE.MathUtils.clamp(2*Math.atan((shops?1.59:.87)/aspect)*180/Math.PI,38,91);
       controls.maxPolarAngle = Math.PI*.535;
       controls.maxDistance = 205;
       camera.updateProjectionMatrix();

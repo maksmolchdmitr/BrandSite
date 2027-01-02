@@ -130,11 +130,20 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,asphalt,park,pa
     if(i===13) {
       k.panel(dark,u,2.74,1.98,3.2);
       k.panel(burgundy,u,4.55,3.03,.22,1.62,.73);
+    } else if (i===6 || i===7) {
+      k.panel(dark,u,3.03,3.29,3.14,.42,.18);
+      for(const dx of [-.744,.744]) {
+        k.panel(glass,u+dx,3.06,1.36,2.77,.075,.435);
+        k.panel(ivory,u+dx,3.92,1.43,.059,.046,.49);
+        k.panel(slate,u+dx*.38,2.81,.06,.65,.09,.513);
+      }
     } else k.bay(u,3.04,i<10?1.87:1.45,1.68);
   }
   for(let j=0;j<4;j++) k.panel(slate,-6.84,1.21+j*.088,15.92,.109,3.8-.51*j,1.94-.25*j);
   for(const z of [-17,-11,-5]) {
     k.panel(dark,z,11.02,1.67,1.02,3,-2.62);
+    const gable=new T.Shape([new T.Vector2(-.9,0),new T.Vector2(.9,0),new T.Vector2(0,.61)]);
+    add(timber,new T.ExtrudeGeometry(gable,{depth:.13,bevelEnabled:false}),...k.pos(z,11.39,-.99),-PI/2);
     k.panel(ivory,z,11.03,.96,.78,.11,-1.09);
     k.panel(glass,z,11.03,.78,.62,.09,-.98);
     for(const s of [-1,1]) add(slate,new T.BoxGeometry(1.34,.14,4).rotateZ(-s*.57),...k.pos(z+s*.52,11.76,-1.7),-PI/2);
@@ -214,7 +223,7 @@ export function buildDistrict({add,box,line,disk,orb,finish,iron,asphalt,park,pa
       for(let k=0;k<8;k++) box(m,x+.084+.147*k,8.36+.282*j+.068*sin(k*.87),-41.74+.095*cos(k*.81),.17,.302,.038);
     }
   }
-  for(const x of [-34,-25]) for(let i=0;i<5;i++) box(burgundy,x+i*2,2.13,-53.74,2.1,2.22,.19);
+  for(let i=0;i<7;i++) box(burgundy,-13.93+i*2,2.13,-55.14,2.03,2.22,.19);
 
   block('annex',white,8.06,burgundy,2.36);
   block('leftWing',white,8.18,burgundy,2.07);
