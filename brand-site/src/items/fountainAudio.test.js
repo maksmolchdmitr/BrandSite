@@ -34,7 +34,7 @@ test('street stays on in winter and water joins only on thaw', async t => {
     async resume() {}
     async decodeAudioData(data) { return data; }
     createGain() {
-      return { gain: { setTargetAtTime(value) { this.value = value; } }, connect() {} };
+      return { gain: { setTargetAtTime(value) { this.value = value; } }, connect() {}, disconnect() {} };
     }
     createBufferSource() {
       const track = {

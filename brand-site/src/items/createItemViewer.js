@@ -11,7 +11,7 @@ import { addGardenPaths } from './gardenPaths.js';
 import { createGardenRabbit } from './gardenRabbit.js';
 import { normalizeClipOrigin } from './modelTime.js';
 
-export function createItemViewer(host, { createFountain, waterUrl, streetUrl, label, onState, onProgress, onError, onAudioError }) {
+export function createItemViewer(host, { createFountain, waterUrl, streetUrl, label, onState, onProgress, onError, onAudioError, onClockOpen, onClockChange }) {
   let disposed = false;
   let model;
   let fountain;
@@ -32,6 +32,12 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   const abort = new AbortController();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
+  // OrbitControls handles mouse, keyboard and pinch on a virtual boom.
+  // Street panoramas render from its fixed eye, using the boom length
+  // as a zoom lens. Panning and walking still translate the whole rig.
+  const streetCamera = camera.clone();
+  const panoramic = () => [3,5,6].includes(state.view) || (state.view>=8 && state.view<=12) || state.view===14 || state.view>=16;
+  const eyeCamera = () => panoramic() ? streetCamera : camera;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   // On 1x displays the thin rails and twigs can be smaller than a sample.
   // Downsample the complete frame, keeping native rendering on Retina.
@@ -158,15 +164,15 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     previousScene = signature;
     state.frozen = season === 'winter';
     audio.setEnvironment(state.frozen, night);
-    sky.intensity = night ? .45 : 1.94;
+    sky.intensity = night ? .45 : 1.39;
     sky.color.setHex(night ? 0x9dbbf4 : 0xe2edff);
     sky.groundColor.setHex(season==='winter' ? 0xbfcade : 0x927c62);
-    key.intensity = night ? .79 : 2.42;
-    key.position.set(12,season==='winter'?16:32,-29);
-    fill.intensity = night ? .21 : .64;
+    key.intensity = night ? .79 : 2.68;
+    key.position.set(19,season==='winter'?26:52,-49);
+    fill.intensity = night ? .21 : .34;
     key.color.setHex(night ? 0x94b6ff : 0xffefd6);
     scene.fog.color.setHex(night ? 0x183154 : 0xd1dadf);
-    scene.environmentIntensity = night ? .074 : .36;
+    scene.environmentIntensity = night ? .074 : .24;
     fountain.seasons.apply(season,night,small,camera.aspect<1?-1:1);
     renderer.shadowMap.needsUpdate = true;
     emit();
@@ -188,6 +194,41 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
         wheelTravel = THREE.MathUtils.clamp(wheelTravel + travel, -.75, .75);
       },{...options,capture:true,passive:false});
     }
+    let handDrag;
+    function project(e) {
+      const r=canvas.getBoundingClientRect();
+      pointer.set(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height);
+      raycaster.setFromCamera(pointer,eyeCamera());
+    }
+    canvas.addEventListener('pointerdown', e=>{
+      if(!fountain || !onClockChange || !e.isPrimary || e.button!==0) return;
+      project(e);
+      const turn=fountain.pickClock(raycaster);
+      if(!turn) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      wheelTravel=0;
+      handDrag={turn,id:e.pointerId,x:e.clientX,y:e.clientY};
+      controls.enabled=false;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor='grabbing';
+    },{...options,capture:true});
+    canvas.addEventListener('pointermove', e=>{
+      if(handDrag?.id!==e.pointerId) return;
+      if(Math.hypot(e.clientX-handDrag.x,e.clientY-handDrag.y)<3 && !handDrag.moved) return;
+      handDrag.moved=true;
+      project(e);
+      const time=handDrag.turn(raycaster.ray);
+      if(time!==undefined && time!==manualMinute) onClockChange(time);
+    },options);
+    function releaseClock(e) {
+      if(handDrag?.id!==e.pointerId) return;
+      if(e.type==='pointerup' && !handDrag.moved) onClockOpen?.();
+      handDrag=null;
+      controls.enabled=true;
+      canvas.style.cursor='grab';
+    }
+    for(const event of ['pointerup','lostpointercapture','pointercancel']) canvas.addEventListener(event,releaseClock,options);
     canvas.addEventListener('pointerdown', e=>{
       waterPress = e.isPrimary && e.button===0 ? e : null;
     },options);
@@ -198,10 +239,8 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       if (!start || !fountain || !effectiveSpeed() || start.pointerId!==e.pointerId) return;
       const coarse = e.pointerType==='touch';
       if (Math.hypot(start.clientX-e.clientX,start.clientY-e.clientY)>(coarse?10:4)) return;
-      const rect=canvas.getBoundingClientRect();
-      pointer.set(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height);
-      raycaster.setFromCamera(pointer,camera);
-      fountain.seasons.touch(raycaster,coarse);
+      project(e);
+      if(!fountain.town.tap(state.view,e)) fountain.seasons.touch(raycaster,coarse,audio.splash);
     },options);
     window.addEventListener('pageshow',refreshScene,options);
   }
@@ -223,14 +262,14 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   const kirova = [87.1,3.64,-10.65];
   const junction = [-54.9,3.89,-13.6];
   const shore = [-4.5,3.92,-30.18];
-  const school = [-55.5,3.82,17.4];
+  const school = [-57.05,3.97,17.55];
   const streets = [
     street(kirova,96.63,28),
     street(junction,174.8,43),
     street(shore,-97.29,37),
     street(shore,5.28,24),
     street(shore,132.34,14),
-    street(school,-103.7,35),
+    street(school,-101.35,35),
     street(kirova,163.27,34),
     street(school,43.28,17),
     street([52.73378,3.78752,-14.31539],-26.1,31),
@@ -242,8 +281,10 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     // Approximate photo poses in pond coordinates. Keep the eye fixed
     // on resize and vary the lens to include the photographed frame.
     const reference = state.view >= 16 ? streets[state.view - 16] : fountainPhotos[state.view - 8];
+    controls.minDistance=.12;
+    controls.rotateSpeed=1;
     controls.minPolarAngle = reference ? .0001 : .035;
-    controls.maxPolarAngle = reference ? Math.PI * .535 : Math.PI * .495;
+    controls.maxPolarAngle = panoramic() ? Math.PI-.02 : reference ? Math.PI * .535 : Math.PI * .495;
     if (state.view === 15) {
       initialTarget.set(3.4,-4.5,7.2);
       const distance = Math.max(144,194/aspect);
@@ -263,7 +304,8 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       initialTarget.copy(initialPosition).addScaledVector(forward,focus*scale);
       camera.fov = Math.min(87, THREE.MathUtils.radToDeg(2*Math.atan(Math.max(h,w/aspect)/(2*focal))));
       camera.updateProjectionMatrix();
-      controls.maxDistance = 205;
+      controls.minDistance = panoramic() ? focus*scale/8 : .12;
+      controls.maxDistance = panoramic() ? focus*scale*1.35 : 205;
       return;
     }
     const deck = THREE.MathUtils.clamp((aspect-.6)/1.18,0,1);
@@ -282,7 +324,8 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
     const width = state.view === 0 ? 1.53 : state.view === 5 ? 1.1 : state.view === 3 ? 1.17 : 0;
     camera.fov = THREE.MathUtils.clamp(2*Math.atan(.3153*width/aspect)*180/Math.PI,35,72);
     camera.updateProjectionMatrix();
-    controls.maxDistance = Math.max(205,preset.distance*1.35);
+    if(panoramic()) controls.minDistance=preset.distance/8;
+    controls.maxDistance = panoramic() ? preset.distance*1.35 : Math.max(205,preset.distance*1.35);
     initialTarget.set(...preset.target);
     initialPosition.set(...preset.direction).normalize().multiplyScalar(preset.distance).add(initialTarget);
   }
@@ -473,7 +516,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
   }
 
   function moveCamera(delta) {
-    if (!state.ready || drag || rabbitPress || orbiting || !document.hasFocus()) return;
+    if (!state.ready || !controls.enabled || drag || rabbitPress || orbiting || !document.hasFocus()) return;
     const held = code => Number(movementKeys.has(code));
     let forward = held('KeyW') - held('KeyS');
     let strafe = held('KeyD') - held('KeyA');
@@ -556,30 +599,42 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
       wheelTravel -= travel;
       camera.position.sub(controls.target).multiplyScalar(Math.exp(travel)).add(controls.target);
     }
-    controls.update(delta);
+    if(controls.enabled) controls.update(delta);
     if (state.ready && lastMinute !== Math.floor(Date.now()/60000)) refreshScene();
+    const eye=eyeCamera();
     if (fountain) {
+      if(panoramic()) {
+        eye.position.copy(initialPosition).add(controls.target).sub(initialTarget);
+        eye.quaternion.copy(camera.quaternion);
+        eye.aspect=camera.aspect;
+        eye.fov=camera.fov;
+        eye.zoom=initialPosition.distanceTo(initialTarget)/camera.position.distanceTo(controls.target);
+        eye.updateProjectionMatrix();
+        controls.rotateSpeed=-.44/eye.zoom;
+      }
       // A street camera can orbit below its target. Stop it before the
       // near plane slices through asphalt, including a zoom into the kerb.
-      const bank = Math.max(Math.abs(camera.position.x) - 10.6, Math.abs(camera.position.z) - 4.1);
+      const bank = Math.max(Math.abs(eye.position.x) - 10.6, Math.abs(eye.position.z) - 4.1);
       const floorY = .16 + .47 * THREE.MathUtils.smoothstep(bank, 0, .87);
-      if (camera.position.y < floorY) {
-        camera.position.y = floorY;
-        camera.lookAt(controls.target);
+      if (eye.position.y < floorY) {
+        eye.position.y = floorY;
+        if(!panoramic()) eye.lookAt(controls.target);
       }
-      fountain.seasons.update(camera);
-      const distance = camera.position.length();
+      const event=fountain.town.update(state.view,delta*effectiveSpeed(),eye);
+      if(event) audio.effect(event.name,event.age);
+      fountain.seasons.update(eye,event ? undefined : audio.effect);
+      const distance = eye.position.length();
       // Keep sub-centimetre layers distinct even in the aerial views.
-      const near = Math.max(.12, camera.position.y - 17, distance - 86);
-      if (camera.near !== near) {
-        camera.near = near;
-        camera.far = Math.max(220, distance + 100);
-        camera.updateProjectionMatrix();
+      const near = Math.max(.12, eye.position.y - 17, distance - 86);
+      if (eye.near !== near) {
+        eye.near = near;
+        eye.far = Math.max(220, distance + 100);
+        eye.updateProjectionMatrix();
       }
-      scene.fog.density = .015 * (1-THREE.MathUtils.smoothstep(distance,40,107));
-      audio.setListener(camera.position.x, camera.position.y, camera.position.z);
+      scene.fog.density = .0105 * (1-THREE.MathUtils.smoothstep(distance,40,107));
+      audio.setListener(eye.position.x, eye.position.y, eye.position.z);
     }
-    renderer.render(scene, camera);
+    renderer.render(scene, eye);
     frame = requestAnimationFrame(tick);
   }
 
@@ -707,14 +762,14 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
           floor.visible = false;
           key.target.position.set(0,0,8);
           scene.add(key.target);
-          key.shadow.camera.far = 112;
+          key.shadow.camera.far = 158;
           fill.position.set(-5,5,7);
-          key.shadow.camera.left = key.shadow.camera.bottom = -46;
-          key.shadow.camera.right = key.shadow.camera.top = 46;
+          key.shadow.camera.left = key.shadow.camera.bottom = -61;
+          key.shadow.camera.right = key.shadow.camera.top = 61;
           key.shadow.camera.updateProjectionMatrix();
           key.shadow.mapSize.set(2048,2048);
-          key.shadow.normalBias = .031;
-          key.shadow.radius = 2.3;
+          key.shadow.normalBias = .014;
+          key.shadow.radius = 1.55;
           renderer.toneMappingExposure = 1.03;
           scene.environmentIntensity = 0.36;
           scene.background = new THREE.Color(0xd0e0e9);
@@ -723,7 +778,7 @@ export function createItemViewer(host, { createFountain, waterUrl, streetUrl, la
           camera.far = 220;
           camera.updateProjectionMatrix();
           controls.enablePan = true;
-          controls.maxTargetRadius = 40;
+          controls.maxTargetRadius = 64;
           refreshScene();
           frameFountain();
         } else {

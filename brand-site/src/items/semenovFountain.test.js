@@ -165,3 +165,26 @@ test('the plinth leaves the water open and contains the street geometry',()=>{
   }
   dispose();
 });
+
+test('hall glazing has a solid wall behind the centre and corners of every pane', () => {
+  const { model, dispose }=createFountain();
+  const panes=model.getObjectByName('Window glass').geometry.attributes;
+  const walls=['Lime render','Cultural centre'].map(name=>model.getObjectByName(name));
+  const ray=new Raycaster();
+  ray.far=.38;
+  // Each merged window box has 24 vertices. Its local +Z face points
+  // out of the building, including on the two perpendicular returns.
+  const v=i=>new Vector3().fromBufferAttribute(panes.position,i);
+  for(let i=0;i<panes.position.count;i+=24) {
+    const center=v(i+16).lerp(v(i+19),.5);
+    const inward=new Vector3().fromBufferAttribute(panes.normal,i+16).negate();
+    for(const f of [0,1,2,3,4]) {
+      const point=f===4?center:v(i+16+f).lerp(center,.05);
+      ray.set(point,inward);
+      assert.ok(ray.intersectObjects(walls,false).length,'Detached pane at '+point.toArray());
+    }
+    const ids=panes.room.array.subarray(i,i+24);
+    assert.ok(ids.every(id=>id===ids[0]));
+  }
+  dispose();
+});

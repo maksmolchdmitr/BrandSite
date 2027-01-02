@@ -1,3 +1,5 @@
+import { townSecrets } from './townSecrets.js';
+import { townClocks } from './townClocks.js';
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildBanks, floats, metres } from './semenovPond.js';
@@ -41,6 +43,12 @@ export function createFountain(maps = {}) {
     pose.rotation.set(tilt, yaw, 0, 'YXZ');
     pose.updateMatrix();
     geometry.applyMatrix4(pose.matrix);
+    // Keep a single light state per pane, including all its frame edges.
+    if(material.name==='Window glass' || material.name==='Street glazing') {
+      const room=new Float32Array(geometry.attributes.position.count);
+      room.fill(Math.sin(x*21.35+z*13.53+y*11.83));
+      geometry.setAttribute('room',new T.BufferAttribute(room,1));
+    }
     if (!material.map && material.name !== 'Circular paving') geometry.deleteAttribute('uv');
     if (!geometry.index) geometry.setIndex(Array.from({ length: geometry.attributes.position.count }, (_, i) => i));
     if (!batches.has(material)) batches.set(material, []);
@@ -147,19 +155,7 @@ export function createFountain(maps = {}) {
   banks.add(buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,wood,globe}));
   flush(banks);
   model.add(banks);
-  // The actual hands are separate so they can follow local browser time.
-  const hands = [0.61,0.87].map((length,i)=>{
-    const hand=new T.Mesh(new T.BoxGeometry(i?.054:.082,length,.06).translate(0,length*.5,0),iron);
-    hand.name=i?'Minute hand':'Hour hand';
-    hand.position.set(23.17,10.32,80.78+i*.06);
-    banks.add(hand);
-    return hand;
-  });
-  function clock(hours,minutes) {
-    hands[0].rotation.z=-tau*(hours+minutes/60)/12;
-    hands[1].rotation.z=-tau*minutes/60;
-  }
-  clock(10,55);
+  const {clock,pickClock}=townClocks(banks,iron);
   // Sample only the sky above the horizon. Buildings and ground are modelled.
   const sky = new T.Mesh(new T.SphereGeometry(6,32,16),new T.ShaderMaterial({
     uniforms: { aurora:{value:0}, flow:{value:0}, night:{value:0}, panorama: {value:maps.sky}, available: {value:!!maps.sky} },
@@ -206,8 +202,22 @@ export function createFountain(maps = {}) {
   sky.frustumCulled = false;
   sky.name = 'Daylight';
   model.add(sky);
+  // Anchor the shadow taps to the light instead of rotating the filter at
+  // every screen pixel. Otherwise a pan makes still branches sparkle.
+  const stablePCF=T.ShaderChunk.shadowmap_pars_fragment.replaceAll(
+    'interleavedGradientNoise( gl_FragCoord.xy )','0.37');
+  model.traverse(o=>{
+    const m=o.material;
+    if(!m?.isMeshStandardMaterial || !o.receiveShadow) return;
+    const compile=m.onBeforeCompile, key=m.customProgramCacheKey();
+    m.customProgramCacheKey=()=>key+'-fixed-sun';
+    m.onBeforeCompile=(shader,renderer)=>{
+      compile.call(m,shader,renderer);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <shadowmap_pars_fragment>',stablePCF);
+    };
+  });
   const water = createWater(model, bowls, jets, rand);
   sky.material.uniforms.flow=water.time;
   const seasons=createSeasons(model,water,sky,clock);
-  return { model, seasons, animate: water.animate, dispose() { water.dispose(); maps.sky?.dispose(); } };
+  return { model, seasons, pickClock, town:townSecrets(banks), animate: water.animate, dispose() { water.dispose(); maps.sky?.dispose(); } };
 }

@@ -135,14 +135,20 @@ export function buildPerimeter({add,box,orb,disk,line,finish,iron}) {
   box(zinc,32.8,10.15,41.8,2.1,.42,.8);
   box(door,32.8,10.23,41.34,1.66,.25,.13);
   box(roof,32.8,10.41,41.8,2.42,.09,.96);
-  for (const z of [55.2,58.94,62.63,66.34,70.1,73.85,77.57]) {
+  for (const z of [62.63,66.34,70.1,73.85,77.57]) {
     for (const y of [4.08,9.76]) windowAt(25.9,z,y,PI/2,1.91,2.66);
   }
   for (const x of [27.9,31.05,34.2,37.35,40.5,45.46]) {
     for(const y of [3.74,7.18]) windowAt(x,x>42?63.5:60.6,y,0,1.86,1.58);
   }
-  for(const z of [28,31.5,35,38.5,42,45.5,49]) {
-    for(const y of [3.7,7.26]) windowAt(58.4,z,y,PI/2,1.86,1.72);
+  // The service room has a single window on the parking side (above).
+  // Its low roof ends at z=36. The taller storeys return to the tower
+  // wall, several metres behind the former floating row of frames.
+  const [,towerX,,towerEnd]=hallFootprint[1];
+  const serviceEnd=hallFootprint[10][3];
+  for(const z of [38.5,42,45.5,49]) {
+    if(z-1.12<=serviceEnd || z+1.12>=towerEnd) continue;
+    for(const y of [3.7,7.26]) windowAt(towerX,z,y,PI/2,1.86,1.72);
   }
   // Facing the square, opposite the pond. Rounded right-hand landing,
   // red stone stairs, dark posts, glazed doors and the clock on the sign.

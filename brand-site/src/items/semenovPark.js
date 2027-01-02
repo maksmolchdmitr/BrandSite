@@ -6,7 +6,7 @@ import { hallClearance } from './semenovArchitecture.js';
 // in local metres. The two diagonal walks meet in the circular clearing.
 const walks = [
   [[10.3,19.7],[-13.4,43.1],[-21,50.7],[-40.5,70]],
-  [[-50.1,19],[-21,50.7],[-1.2,72.1],[9,83.2]],
+  [[-48.6,20],[-21,50.7],[-1.2,72.1],[9,83.2]],
   [[17.9,19.7],[5.5,31.3],[3.7,33.6],[2.3,36.3],[1.5,39.1],[.4,43.3],[-1.2,72.1]],
   [[-52,82],[9,83.2]],
 ];
@@ -24,12 +24,12 @@ function inWalk(x,z) {
 export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iron,globe,wood,bark,top}) {
   const {sin,cos,PI}=Math;
   const [cx,cz]=centre;
-  const bricks=finish('Park paving',0xa5abbf);
+  const bricks=finish('Park paving',0xdedbc9);
   const seat=finish('Park benches',0x73523d);
   const dirt=finish('Garden soil',0x584732);
   const leaf=finish('Perennial foliage',0x407227);
-  const pine=finish('Spruce',0x263936);
-  const tips=finish('New growth',0x46534a);
+  const pine=finish('Spruce',0x273b25);
+  const tips=finish('New growth',0x536939);
   // Randomised branch fans taper away from the stem. Draw the needles in
   // shared alpha maps so the distant conifers keep a fine silhouette.
   if(typeof document!=='undefined') {
@@ -72,7 +72,7 @@ export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iro
   for(let i=0;i<circle.attributes.uv.count;i++) {
     circle.attributes.uv.setXY(i,32*(i%145)/144,i<145?0:1.78);
   }
-  add(finish('Circular paving',0xa5abbf),circle,cx,ground+.056,cz,0,-PI/2);
+  add(finish('Circular paving',0xdedbc9),circle,cx,ground+.056,cz,0,-PI/2);
   // A low border of perennials around the curved walk.
   for(let i=0;i<148;i++) {
     const a=2*PI*i/148, r=ring-2.34+rand()*.32;
@@ -133,14 +133,14 @@ export function buildPark({lamps,add,box,disk,orb,line,tree,finish,rand,path,iro
         const y=top+.63+t*(h-.51);
         const dir=new T.Vector3(sin(a),-.17+.8*t+rand()*.38,cos(a)).normalize();
         const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir);
-        const branch=new T.ConeGeometry(.19*l+.023,l+.14,5).applyQuaternion(q);
+        const branch=new T.ConeGeometry(.106*l+.018,l+.14,5).applyQuaternion(q);
         add(pine,branch,x+dir.x*l*.48,y+dir.y*l*.48,z+dir.z*l*.48);
         for (const roll of [0,1.57]) {
-          const needles=new T.PlaneGeometry(l*.85+.14,l*1.16+.2).rotateY(roll+a).applyQuaternion(q);
+          const needles=new T.PlaneGeometry(l*.87+.14,l*1.16+.2).rotateY(roll+a).applyQuaternion(q);
           add(tips,needles,x+dir.x*l*.61,y+dir.y*l*.61,z+dir.z*l*.61);
         }
       }
     }
   }
-  for(const [x,z,h] of [[109.7,-22,3.68],[110.4,-18,4.6],[109.4,-13,4.18],[110.7,-5,3.53],[109.3,-1.87,3.22],[-71,-21,10.38],[-69,9,10.14],[-69,32,8.6],[-27,-43.1,4.81],[-25,-42,4.64],[30.5,76,11.8],[35.8,76.4,8.8],[41,75.2,9.97],[32.25,24.4,6.88],[21,-22.3,5.26],[7.3,-23.32,4.41],[-17,26.8,5.68]]) spruce(x,z,h);
+  for(const [x,z,h] of [[109.7,-22,3.68],[110.4,-18,4.6],[109.4,-13,4.18],[110.7,-5,3.53],[109.3,-1.87,3.22],[-65,-18.6,9.43],[-65.97,24.21,7.77],[-69,32,8.6],[-27,-43.1,4.81],[-25,-42,4.64],[30.5,76,11.8],[35.8,76.4,8.8],[41,75.2,9.97],[32.25,24.4,6.88],[21,-22.3,5.26],[7.3,-23.32,4.41],[-17,26.8,5.68]]) spruce(x,z,h);
 }

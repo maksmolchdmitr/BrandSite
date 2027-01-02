@@ -1,4 +1,5 @@
-const defaults = { master: 100, street: 78, water: 75 };
+import { createSecretAudio } from './secretAudio.js';
+const defaults = { master: 100, street: 78, water: 75, effects: 74 };
 const storageKey = 'semenov-fountain-volumes';
 const clamp = value => Math.max(0, Math.min(100, value));
 
@@ -24,7 +25,7 @@ export function streetLevel(x, y, z) {
 export function createFountainAudio({ volumes, getSpeed, onReady, onError, url, streetUrl }) {
   const controller = new AbortController();
   const tracks = {};
-  let context, pending;
+  let context, pending, effects;
   let active = !document.hidden, enabled = false, disposed = false;
   let winter = false, night = false;
   let distance = 7, street = .6;
@@ -32,6 +33,7 @@ export function createFountainAudio({ volumes, getSpeed, onReady, onError, url, 
   function sync() {
     if (!context || disposed) return;
     const running = active && enabled && getSpeed() > 0;
+    effects?.sync(running ? volumes.master*volumes.effects/10000 : 0);
     for (const [name, track] of Object.entries(tracks)) {
       const { source, gain } = track;
       const playing = running && (name !== 'water' || !winter);
@@ -70,6 +72,7 @@ export function createFountainAudio({ volumes, getSpeed, onReady, onError, url, 
     if (disposed || !enabled || pending) return;
     try {
       context ??= new AudioContext();
+      effects ??= createSecretAudio(context);
       pending = context.resume();
       await pending;
       if (disposed || !enabled) return;
@@ -97,6 +100,8 @@ export function createFountainAudio({ volumes, getSpeed, onReady, onError, url, 
   }
 
   return {
+    effect: (name,t)=>effects?.update(name,t),
+    splash: ()=>effects?.play(winter?'ice':'splash'),
     sync,
     activate,
     setEnabled(value) {
@@ -132,6 +137,7 @@ export function createFountainAudio({ volumes, getSpeed, onReady, onError, url, 
     dispose() {
       disposed = true;
       controller.abort();
+      effects?.dispose();
       for (const { source } of Object.values(tracks)) source.stop();
       void context?.close();
     },

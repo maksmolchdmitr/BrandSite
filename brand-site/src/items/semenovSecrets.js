@@ -148,12 +148,13 @@ export function createSecrets(model, water, sky) {
     anchor.x=T.MathUtils.clamp(anchor.x,-21,21);
     anchor.z=T.MathUtils.clamp(anchor.z,-9,9);
   }
-  function update(camera) {
+  function update(camera,sound) {
     const t=water.time.value;
     const age=t-started;
     if(age>=10) effect=undefined;
     const mode=effect || timed;
     const elapsed=effect?age:t-since;
+    sound?.(mode,elapsed);
     root.visible=!!mode && mode!=='aurora';
     if(!root.visible) return;
     if(camera) model.worldToLocal(eye.copy(camera.position));

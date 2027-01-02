@@ -40,8 +40,7 @@
                 <label>{{ $t('items.clock') }}
                   <input type="time" :value="clockLabel" @change="enterTime" />
                 </label>
-                <input id="item-minute" :aria-label="$t('items.clock')" type="range" min="0" max="1439" :value="clockMinute"
-                  :aria-valuetext="clockLabel" @input="changeMinute($event.target.valueAsNumber)" />
+                <SecretClock :value="clockMinute" :label="clockLabel" @change="changeMinute" />
                 <div class="clockActions">
                   <button type="button" @click="changeMinute(null)">{{ $t('items.clockAuto') }}</button>
                   <button type="button" @click="clockOpen=false">{{ $t('items.clockDone') }}</button>
@@ -124,6 +123,7 @@
 
 <script>
 import { defineComponent, markRaw } from 'vue';
+import SecretClock from '@/components/SecretClock.vue';
 import HeadBar from '@/components/HeadBar.vue';
 
 const items = [
@@ -156,7 +156,7 @@ const items = [
 const catalogLink = { query: { page: 'items' } };
 
 export default defineComponent({
-  components: { HeadBar },
+  components: { HeadBar, SecretClock },
   data() {
     return {
       items,
@@ -321,6 +321,8 @@ export default defineComponent({
         if (this.destroyed || attempt !== this.loadAttempt) return;
         this.viewer = markRaw(createItemViewer(this.$refs.viewport, {
           createFountain,
+          onClockChange: this.changeMinute,
+          onClockOpen: () => { this.clockUnlocked = true; this.clockOpen = false; this.tapClock(); },
           label: this.$t(item.label),
           onState: (state) => {
             if (this.destroyed || attempt !== this.loadAttempt) return;
@@ -424,7 +426,7 @@ h1 { font-size: clamp(38px, 5vw, 64px); line-height: 1.1; margin: 0; font-weight
 .clockPanel { left: 0; right: auto; width: min(250px, 100%); pointer-events: auto; }
 .clockPanel label, .clockActions { display: flex; justify-content: space-between; align-items: center; }
 .clockPanel input[type=time] { font: bold 16px monospace; border: 0; border-radius: 6px; background: #e2ecda; padding: 5px; color: #233a24; }
-.clockPanel input[type=range] { margin: 14px 0; width: 100%; accent-color: #709454; }
+.clockPanel { max-height: calc(100svh - 90px); overflow-y: auto; overscroll-behavior: contain; }
 .clockActions button { background: transparent; color: inherit; font: inherit; cursor: pointer; border: 0; padding: 6px 0; }
 .clockActions button:last-child { padding: 7px 12px; border-radius: 12px; background: #48673d; color: white; }
 .liveBadge.shifted span { background: #ffce76; }

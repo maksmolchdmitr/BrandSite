@@ -98,13 +98,13 @@ export function createSeasons(model,water,sky,clock) {
   model.add(weather,fish);
   const snow={value:0};
   const winterCover=['Park grass','Lawns','Park paving','Circular paving','Rose paving','Sheet metal',
-    'Burgundy metal','Roofing','Weathered decking','Deck nosing','Park benches','New growth',
-    'Spruce','Roadside hedge','Canopy','Street hedges','Gilt bronze','Damp gutter','Road surface'];
+    'Burgundy metal','Roofing','Weathered decking','Deck nosing','Park benches','New growth','Under the decking',
+    'Spruce','Roadside hedge','Canopy','Street hedges','Gilt bronze','Road surface'];
   for(const name of winterCover) {
     const m=get(name).material;
     const compile=m.onBeforeCompile;
     const cacheKey=m.customProgramCacheKey();
-    const pavement=['Damp gutter','Road surface'].includes(name);
+    const pavement=name==='Road surface';
     m.customProgramCacheKey=()=>cacheKey+'-snow-'+pavement;
     m.onBeforeCompile=(shader,renderer)=>{
       compile.call(m,shader,renderer);
@@ -129,6 +129,7 @@ export function createSeasons(model,water,sky,clock) {
     winter=season==='winter';
     snow.value=water.ice.value=winter?1:0;
     sky.material.uniforms.night.value=water.night.value=night?1:0;
+    get('Contact shading').material.uniforms.strength.value=winter?.27:.62;
     leaves.visible=inside.visible=!winter;
     get('Bare branches').visible=winter;
     get('Lantern light').visible=night;
@@ -147,7 +148,7 @@ export function createSeasons(model,water,sky,clock) {
     if(season==='autumn') get('Park grass').material.color.multiply(new T.Color(0xffc686));
     lamp.emissive.setHex(night?0xffbe61:0);
     lamp.emissiveIntensity=2.6;
-    for(const m of lit) m.emissive.setHex(night?0x90400d:0);
+    for(const m of lit) m.emissive.setHex(night?0xea9c51:0);
     weather.visible=season!=='summer';
     const u=weather.material.uniforms;
     u.wind.value=wind;
@@ -161,7 +162,7 @@ export function createSeasons(model,water,sky,clock) {
     water.show.value=water.tap.value.z=-30;
   }
   const lawn=get('Park grass').material.color.clone();
-  function touch(raycaster,coarse) {
+  function touch(raycaster,coarse,splash) {
     const crown=raycaster.intersectObject(sculpture,false)[0];
     const hit=raycaster.intersectObject(water.pond,false)[0];
     if(crown && (!hit || crown.distance < hit.distance)) {
@@ -180,6 +181,7 @@ export function createSeasons(model,water,sky,clock) {
     }
     count=t-lastTap<1.6?count+1:1;
     lastTap=t;
+    if(count===1) splash?.();
     if(count===2) secrets.trigger(winter?'snowman':'ducks',p);
     if(count===3) {
       water.show.value=t;
@@ -187,8 +189,8 @@ export function createSeasons(model,water,sky,clock) {
       count=0;
     }
   }
-  function update(camera) {
-    secrets.update(camera);
+  function update(camera,sound) {
+    secrets.update(camera,sound);
     const dt=water.time.value-flight;
     fish.visible=!winter && dt>=0 && dt<.98;
     if(fish.visible) {
@@ -226,8 +228,11 @@ export function winterTwigs(tips) {
   const obj=new T.Object3D();
   tips.forEach(([x,y,z,r,a,clipped],i)=>{
     obj.position.set(x,y,z);
-    obj.rotation.y=a+rand()*2.2;
-    obj.scale.set(r,r*(clipped?.48:.76+rand()*.5),r);
+    // Tip clusters branch away from the crown centre. Keep the leader
+    // upright and vary the side forks independently around the trunk.
+    const tilt=i%7===0 ? .07 : .24+rand()*.57;
+    obj.rotation.set(tilt,a+rand()*.86-.43,(rand()-.5)*.49,'YXZ');
+    obj.scale.set(r*.96,r*(clipped?.42:.64+rand()*.39),r*.96);
     obj.updateMatrix();
     mesh.setMatrixAt(i,obj.matrix);
   });

@@ -28,11 +28,11 @@ export function shoreline(pad = 0) {
 export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,wood,globe}) {
   const {sin,cos,PI} = Math;
   const path = finish('Rose paving',0xf9dfcd);
-  const grass = finish('Lawns',0x8db451);
+  const grass = finish('Lawns',0x688439);
   const plank = finish('Weathered decking',0xf3f3ff);
   const timber = finish('Timber fascia',0xb6b9b8);
   const asphalt = finish('Road surface',0xc7d7e8);
-  const ochre = finish('Canopy',0xd3c458);
+  const ochre = finish('Canopy',0xb0a34e);
   const bark = finish('Trunks',0xc0c6d1);
   const pale = finish('Limewash',0xe8e5da);
   const trim = finish('Stone coping',0xb3ada4);
@@ -174,13 +174,14 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     for(const x of [-15.3,-3.87,7.56]) bench(x,s*19.22,s);
     if(s>0) bench(18.86,19.22,s);
     for(const x of [-13.32,-1.89,9.54,20.97]) lamp(x,s*19.33);
-    lamp(s>0?39.9:-41,s>0?-16.3:16.85,true);
+    lamp(s>0?39.12:-41,s>0?-17.42:16.85,true);
+    if(s<0) lamp(-38.3,-21.38,true);
     // From above the yellow canopy is elongated parallel to the short bank.
     // The street panorama shows suspended timber seats with high slatted backs.
-    const sx = 46.32*s;
-    const sz = s>0 ? -2.04 : 2.4;
-    add(ochre,new T.CylinderGeometry(1,1,.105,48).scale(2.21,1,4.59),sx,top+2.86,sz);
-    add(ochre,new T.CylinderGeometry(.13,1,.21,48).scale(2.21,1,4.59),sx,top+3.01,sz);
+    const sx = (s>0?47.12:46.32)*s;
+    const sz = s>0 ? -.21 : 2.4;
+    add(ochre,new T.CylinderGeometry(1,1,.105,48).scale(2.21,1,4.59),sx,top+2.87,sz);
+    add(ochre,new T.CylinderGeometry(.13,1,.21,48).scale(2.21,1,4.59),sx,top+3.027,sz);
     for(let i=0;i<20;i++) {
       const a=i*PI/10;
       line(trim,[[sx,top+3.13,sz],[sx+2.21*sin(a),top+2.914,sz+4.59*cos(a)]],.018,1);
@@ -211,21 +212,36 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     // further metre free for eaves, downpipes and the entrance canopy.
     r = Math.min(r, (Math.min(hallClearance(x,z),streetClearance(x,z))-1)/1.73);
     if (r<1 || onRoad(x,z) || trees.some(t=>Math.hypot(t.x-x,t.z-z)<1.76)) return;
-    const y = top+(clipped ? h : Math.max(h,r*1.83+1.24));
+    // The avenue branches low above the whitewash. The former height
+    // floor grew with crown width and left a clear gap over the hedge.
+    const low=Math.abs(z+23)<2.7;
+    const y = top+(clipped ? h : Math.max(low?Math.min(h,5.92):h*.89,r*1.12+1.05));
     trees.push({x,y,z,r,clipped});
     if (clipped) box(grass,x,top+.012,z,1.76,.026,1.76);
-    lathe(bark,[[r*.086,1],[r*.065,top+.28],[r*.04,y]],9,x,z);
-    if (!clipped) disk(pale,x,top+.74,z,r*.071,1.48,9);
+    const radius=clipped ? .108 : Math.min(.226,r*(.038+.009*cos(x*13+z)));
+    const wash=clipped?0:1.04+.18*sin(3*x-z);
+    const split=top+wash;
+    // Continuous taper avoids a second coincident cylinder near the roots.
+    if(!clipped) lathe(pale,[[radius*1.74,1],[radius*1.22,top+.2],[radius,split]],10,x,z);
+    lathe(bark,[[radius,clipped?1:split],[radius*.93,split+.25],[radius*.51,y]],10,x,z);
     tips.push([x,y,z,r,rand()*6.28,clipped]);
     for(let i=0;i<6;i++) {
       const a = i*2.39+x*11.3;
-      const arm = (.51+.17*sin(a*7.1))*r;
-      const end=[x+arm*sin(a),y+r*(.55*rand()-.16),z+arm*cos(a)];
+      const arm = (.54+.15*sin(a*7.1))*r;
+      const end=[x+arm*sin(a),y+r*(.63*rand()-.29),z+arm*cos(a)];
       tips.push([...end,r,a,clipped]);
-      const start = y-h*(clipped?.24:.42+.15*cos(a));
-      const elbow=[x+.24*r*sin(a+.37),(start+end[1])*.5,z+.24*r*cos(a+.37)];
-      line(bark,[[x,start,z],elbow,end],r*.019,5);
-      if(!clipped) line(bark,[elbow,[x+arm*sin(a+.84),y+.31*r,z+arm*cos(a+.84)]],r*.012,3);
+      const start = y-h*(clipped?.24:.53+.13*cos(a));
+      const bend=a+.58*cos(a*3.1);
+      const elbow=[x+.28*r*sin(bend),start+(end[1]-start)*(.54+.14*sin(a)),z+.28*r*cos(bend)];
+      line(bark,[[x,start,z],elbow,end],radius*.38,5);
+      if(!clipped) {
+        const second=[x+arm*sin(a+.84),y+r*(.094+.24*sin(a*1.15)),z+arm*cos(a+.84)];
+        line(bark,[elbow,second],radius*.23,3);
+        for(const s of [-1,1]) {
+          const u=a+.84+.76*s;
+          line(bark,[second,[second[0]+r*.23*sin(u),second[1]+r*(.33+.13*sin(u)),second[2]+r*.23*cos(u)]],radius*.105,2);
+        }
+      }
     }
   }
   for(const s of [-1,1]) {
@@ -249,25 +265,25 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   const hedge=finish('Roadside hedge',0x4c6a2c);
   for(let i=0;i<78;i++) {
     const x=-25+i*.61;
-    const height=1.62+.23*cos(i*.49);
+    const height=1.86+.14*cos(i*.49)+.11*sin(i*.13);
     orb(hedge,x,height,-23,.58,.49,.59);
-    trees.push({x,y:height+.2,z:-22.71-rand()*.52,r:.81+rand()*.32,shrub:true});
+    trees.push({x,y:height+.05,z:-22.71-rand()*.52,r:.85+rand()*.29,shrub:true});
   }
   for (let i=0;i<5;i++) tree(-12+i*2.69,24+rand(),6+rand()*3.4,2.34+rand()*1.4,false);
 
   tree(28,22.58,2.55,1.38,true);
-  const park = finish('Park grass',0x8bc270);
+  const park = finish('Park grass',0x658442);
   buildPlinth({add,finish,park,rectangle,slab});
 
 
   const chalk=finish('White kerbstones',0xf3ecd1);
-  buildRoads({slab,finish,asphalt,box,chalk,iron,grass});
+  buildRoads({slab,finish,asphalt,box,iron,grass});
   const black=finish('Painted kerbstones',0x4b4d46);
 
   // Summer street view, sign beside the spruce and the road junction.
   const blue=finish('Crossing blue',0x104dad);
   const yellow=finish('Reflective surround',0xd3ed39);
-  for(const [x,z,yaw] of [[22,-23.95,PI/2],[-39,-23.32,-PI/2],[-61.7,10.43,PI/2],[-49,21,-PI/2]]) {
+  for(const [x,z,yaw] of [[25.95,-23.95,PI/2],[-40.2,-21.92,-PI/2],[-61.55,12.37,PI/2],[-49.82,20.55,-PI/2]]) {
     disk(iron,x,2.68,z,.038,3.12,8);
     box(yellow,x,4.14,z,.83,.83,.057,yaw);
     for(const k of [-1,1]) {
@@ -282,6 +298,13 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     }
   }
 
+  // Back of the triangular give-way sign visible from the far bank.
+  const post=finish('Galvanised signs',0x696963,.27,.54);
+  disk(post,-47.47,3.03,-17.91,.039,3.7,10);
+  const triangle = new T.Shape([[-.49,.29],[.49,.29],[0,-.55]].map(p=>new T.Vector2(...p)));
+  add(post,new T.ExtrudeGeometry(triangle,{depth:.052,bevelEnabled:false}),-47.47,5.08,-17.91,-1.19);
+  for(const y of [3.71,4.17]) box(post,-47.47,y,-17.91,.72,.36,.069,-1.19);
+  disk(iron,-46.47,1.304,-15.52,.332,.018,32);
   box(path,.9,1.16,-37.57,28.2,.12,5.8);
   box(park,-19.7,1.136,52.7,60.8,.28,60);
   box(path,35,1.18,55,50,.2,56);
@@ -295,17 +318,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
     orb(chalk,x,8.58,82,.056);
   }
 
-  // Rounded grass return beside the fire-station junction.
-  const lawnCorner=new T.Shape();
-  lawnCorner.moveTo(-48.85,-15.36);
-  lawnCorner.lineTo(-48.85,16.9);
-  lawnCorner.quadraticCurveTo(-47.9,24.84,-41.7,24.84);
-  lawnCorner.lineTo(-29.5,24.84);
-  lawnCorner.quadraticCurveTo(-42.9,23.2,-43.97,16);
-  lawnCorner.lineTo(-43.97,-15.36);
-  lawnCorner.closePath();
-  slab(grass,lawnCorner,null,1.319,.15);
-  for(const p of [[-47,-12],[-48,-6],[-46,-1],[-48,4],[-44,24],[-41,26],[-39,29]]) tree(...p,8.8,4.52,false);
+  for(const p of [[-46.9,-12.95],[-46.5,-9.6],[-46,-1],[-48,4],[-44,24],[-41,26],[-39,29]]) tree(...p,9.12,3.54,false);
   for(const x of [-29,-24,-20,-16,-11,-6,-2,3]) tree(x,73+rand()*7,8+rand()*3,4.62,false);
   tree(2,26.4,8.68,3.26,false);
   tree(-9.45,21.9,7.28,3.81,false);
@@ -325,9 +338,15 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   }
   // Dense low foliage beneath the mature rows at the end of the park.
   for(let i=0;i<18;i++) {
-    trees.push({x:-47.95+rand()*1.36, y:1.74+rand()*.53, z:i<13?-13+i*1.36:33+(i-13)*1.36, r:1.3+rand()*.45, shrub:true});
+    trees.push({x:-47.95+rand()*1.36, y:1.82+rand()*.38, z:i<13?-13+i*1.36:33+(i-13)*1.36, r:.92+rand()*.39, shrub:true});
   }
   buildDistrict({add,box,line,disk,orb,finish,iron,park,path,chalk,tree,rand});
+  // Low screens seen between the trunks from the school and workshop.
+  for(const [x,z,r] of [[-48,-8,1.35],[-47,-5,1.46],[-48,-2,1.51],[-48,1,1.7],
+    [-47.4,11,1.46],[-47.8,14,1.4],[-5.7,-41.3,1.64],[-9,-41,1.61],[-12,-41,1.7],
+    [-65.9,11.87,1.32],[-66,25.08,1.51],[-69,26,1.51],[-70,28,1.32]]) {
+    if(!onRoad(x,z) && streetClearance(x,z)>r*1.74+1) trees.push({x,y:2.38,z,r,shrub:true});
+  }
   const canopy = treeCrowns(trees,rand,finish,orb);
   // Diffuse occlusion immediately below the trunks, benches and hedgerows.
   const contacts = new T.Group();
@@ -339,6 +358,7 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
   spots.push([18.86,19.22,4.9,1.6,1.296]);
   const occlusion = new T.InstancedMesh(new T.PlaneGeometry(),
     new T.ShaderMaterial({
+      uniforms:{strength:{value:.62}},
       transparent:true, depthWrite:false,
       vertexShader:`
         varying vec2 offset;
@@ -347,9 +367,10 @@ export function buildBanks({add,box,lathe,orb,line,disk,finish,rand,iron,stone,w
           gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
         }`,
       fragmentShader:`
+        uniform float strength;
         varying vec2 offset;
         void main(){
-          gl_FragColor=vec4(.023,.026,.031,.61*pow(max(1.-2.*length(offset),0.),2.));
+          gl_FragColor=vec4(.023,.026,.031,strength*pow(max(1.-2.*length(offset),0.),2.));
         }`,
     }),spots.length);
   occlusion.name='Contact shading';

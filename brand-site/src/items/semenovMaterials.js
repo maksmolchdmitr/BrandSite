@@ -11,7 +11,7 @@ export async function loadSurfaces(urlFor, onProgress) {
     const texture = await loader.loadAsync(url).catch(() => null);
     if (texture) {
       texture.wrapS = texture.wrapT = T.RepeatWrapping;
-      texture.anisotropy = 4;
+      texture.anisotropy = 8;
       texture.colorSpace = T.SRGBColorSpace;
     }
     onProgress?.(Math.round(++ready / surfaceMaps.length * 90));
@@ -37,17 +37,17 @@ const surfaces = {
   'Park paving': ['paving', .52,.52,2.38],
   'Park benches': ['deck', .72,.36,2.18,'along'],
   'Rose paving': ['paving', .38, .52, 2.84],
-  'Cultural centre': ['plaster', .21, .21, 3.75],
-  'Lime render': ['plaster', .22, .22, 3.77],
+  'Cultural centre': ['plaster', .21, .21, 4.65],
+  'Lime render': ['plaster', .22, .22, 5.85],
   'Plasterwork': ['plaster', .25, .25, 3.65],
-  'School plaster': ['plaster',.22,.22,3.8],
-  'Salmon render': ['plaster',.22,.22,3.95],
-  'Engine house': ['plaster',.19,.19,3.65],
-  'Log walls': ['deck',.5,.4,1.7],
+  'School plaster': ['plaster',.22,.22,7.3],
+  'Salmon render': ['plaster',.22,.22,5.31],
+  'Engine house': ['plaster',.19,.19,5.19],
+  'Log walls': ['deck',.5,.4,2.48],
   'Sheet metal': ['plaster',.24,.24,3.6],
   'Burgundy metal': ['plaster',.22,.22,3.3],
   'Terracotta brick': ['plaster',.23,.23,3.23],
-  'Ochre stucco': ['plaster', .23, .23, 3.67],
+  'Ochre stucco': ['plaster', .23, .23, 5.09],
   'Entrance granite': ['road', .42, .42, 2.36],
   'Granite': ['road', .66, .66, 2.44],
   'Oiled larch': ['deck', .82, .31, 2.6, 'along'],
@@ -66,7 +66,9 @@ function facadeFinish(material) {
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 facadePoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n facadePoint=position;');
-    shader.fragmentShader='varying vec3 facadePoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    if(glass) shader.vertexShader='attribute float room; varying float windowLight;\n'+
+      shader.vertexShader.replace('facadePoint=position;', 'facadePoint=position; windowLight=room;');
+    shader.fragmentShader=(glass?'varying float windowLight;\n':'')+'varying vec3 facadePoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 site=facadePoint;
       float u=site.x+site.z;
@@ -75,7 +77,7 @@ function facadeFinish(material) {
       diffuseColor.rgb *= (.79+.21*smoothstep(1.3,3.8,y))*(1.+grime);
       ${glass ? `
         // Uneven reflection of sky above a darker belt of street trees.
-        float pane=sin(floor(u*1.1)*34.+floor(y/5.)*71.);
+        float pane=windowLight;
         float skyline=sin(u*1.6)*.15+sin(u*4.9)*.055;
         float sky=smoothstep(.35,.68,fract((y-.9)/4.3)+skyline);
         diffuseColor.rgb *= .47+.87*sky+.21*pane;
@@ -97,7 +99,7 @@ function facadeFinish(material) {
     `);
     if(glass) shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
-      totalEmissiveRadiance*=mix(.025,1.,smoothstep(-.1,.42,pane));
+      totalEmissiveRadiance*=mix(.005,.76,smoothstep(.33,.86,pane))*vec3(1.,.61+.28*pane,.31+.19*pane);
     `);
   };
 }
@@ -107,9 +109,10 @@ export function applySurface(geometry,material,maps) {
   if (material.name === 'Road surface') {
     material.roughness = .91;
     material.onBeforeCompile = shader => {
+      shader.uniforms.streetMask={value:material.roadMask};
       shader.vertexShader = 'varying vec3 street;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n street=position;');
-      shader.fragmentShader = 'varying vec3 street;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      shader.fragmentShader = 'uniform sampler2D streetMask; varying vec3 street;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 st=street.xz;
         float value=dot(diffuseColor.rgb,vec3(.3,.55,.15));
@@ -120,9 +123,19 @@ export function applySurface(geometry,material,maps) {
         float repairLane=(1.-smoothstep(1.05,1.5,seam+.21*repair))*smoothstep(62.,81.,st.x);
         wear+=1.84*repairLane;
         // Average the aggregate at a distance, retaining low-frequency wear.
-        diffuseColor.rgb=mix(vec3(.16,.152,.135),vec3(value)*vec3(1.03,1.,.945),
-          .43-.19*smoothstep(.02,.22,length(fwidth(st))))*(1.+.065*repair-.116*wear);
-        diffuseColor.rgb*=1.+.24*smoothstep(87.,96.,st.y);
+        vec2 paint=texture2D(streetMask,(st+vec2(128.,100.))/256.).rg;
+        float grit=clamp(value-.12,-.09,.12);
+        float rough=sin(.91*st.x+sin(2.4*st.y))+sin(2.2*st.y+.83*st.x);
+        float tarStrip=abs(st.x-.73*st.y-58.+.36*repair+.046*rough);
+        float track=(1.-smoothstep(.59,.82,tarStrip))*smoothstep(27.,38.,st.x);
+        float wet=paint.g*(.64+.23*repair+.085*rough);
+        wet+=.63*track+.32*wear;
+        // A worn strip on the square, tar seams and a darker drainage line.
+        float grain=grit*(1.-smoothstep(.06,.42,length(fwidth(st))));
+        vec3 base=vec3(.153,.135,.112)*(1.+.14*repair+.035*rough)+grain*.37;
+        base*=1.+.19*smoothstep(87.,96.,st.y);
+        base=mix(base,vec3(.028,.029,.03)+grain*.11,clamp(wet,0.,.9));
+        diffuseColor.rgb=mix(base,vec3(.52,.47,.379),paint.r*(.75+.16*repair));
       `);
     };
   }
@@ -182,7 +195,7 @@ export function applySurface(geometry,material,maps) {
   if (!material.map) {
     material.map = maps[key];
     if (key !== 'road') material.bumpMap = maps[key];
-    material.bumpScale = key==='plaster' ? .003 : .012;
+    material.bumpScale = key==='plaster' ? .002 : .006;
     material.color.multiplyScalar(gain);
   }
 }
@@ -250,8 +263,9 @@ export function treeCrowns(trees,rand,finish,orb) {
   const mat = finish('Summer foliage',0xffffff);
   mat.side = T.DoubleSide;
   mat.map = twigTexture(rand);
-  mat.alphaTest = .31;
+  mat.alphaTest = .23;
   mat.alphaToCoverage = true;
+  if(mat.map) mat.map.anisotropy=4;
   mat.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 siteLeaf;\n'+shader.vertexShader.replace('#include <project_vertex>',`
       siteLeaf=(instanceMatrix * vec4(transformed,1.)).xyz;
@@ -263,6 +277,13 @@ export function treeCrowns(trees,rand,finish,orb) {
       #include <beginnormal_vertex>
       objectNormal=normalize(vec3(position.xy*1.7,.56));
     `);
+    // A centred transition keeps the silhouette intact when the mip
+    // footprint straddles the cutout. Avoid zero-width smoothsteps.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
+      float edgeWidth=clamp(fwidth(diffuseColor.a)*.55,.055,.23);
+      diffuseColor.a=smoothstep(alphaTest-edgeWidth,alphaTest+edgeWidth,diffuseColor.a);
+      if(diffuseColor.a<=.001) discard;
+    `);
     // The light follows the crown, not the side of a card facing the eye.
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
@@ -270,11 +291,11 @@ export function treeCrowns(trees,rand,finish,orb) {
     `);
     shader.fragmentShader = 'varying vec3 siteLeaf;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      vec3 cell=floor(siteLeaf*15.);
+      vec3 cell=floor(siteLeaf*10.);
       float stipple=fract(sin(dot(cell,vec3(3.57,13.8,4.6)))*3647.);
       float variation=fract(sin(dot(floor(siteLeaf*5.),vec3(4.,56.4,23.)))*1279.);
       float detail=1.-smoothstep(.013,.079,length(fwidth(siteLeaf)));
-      diffuseColor.rgb *= mix(.71,(.63+.39*stipple*stipple)*(.81+.3*variation),detail);
+      diffuseColor.rgb *= mix(.64,(.58+.23*stipple*stipple)*(.88+.21*variation),detail);
     `);
   };
   mat.roughness = .98;
@@ -294,7 +315,7 @@ export function treeCrowns(trees,rand,finish,orb) {
         +dot(detail,vec3(.21,.14,.12))*(1.-smoothstep(.025,.11,span));
     `);
   };
-  const count = t => !t.shrub && Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?580:660) : (t.shrub?98:310);
+  const count = t => !t.shrub && Math.abs(t.x)<50 && Math.abs(t.z)<31 ? (t.clipped?580:660) : (t.shrub?128:345);
   const canopy = new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,trees.reduce((v,t)=>v+count(t),0));
   canopy.name = 'Foliage';
   canopy.castShadow = canopy.receiveShadow = true;
@@ -303,34 +324,34 @@ export function treeCrowns(trees,rand,finish,orb) {
   let idx=0;
   for (const tree of trees) {
     const {x,y,z,r,clipped} = tree;
-    const height = clipped ? .68 : tree.shrub ? .95 : 1.02+rand()*.31;
+    const height = clipped ? .574 : tree.shrub ? .8 : .94+rand()*.21;
     const tilt=(rand()-.5)*.24;
-    const hue=.81+rand()*.4;
+    const hue=.75+rand()*.53;
     const spread=clipped ? 1 : .96+rand()*.16;
     const lean=rand()*6.28;
     const lobes=[];
     for (let j=0;j<18;j++) {
       const a=j*2.4+lean, b=(j+.5)/9-1, s=Math.sqrt(1-b*b);
-      const radius=clipped ? .69 : .48+rand()*.29;
+      const radius=clipped ? .61 : .39+rand()*.33;
       const dx=s*radius*Math.sin(a)*spread, dz=s*radius*Math.cos(a);
       const dy=clipped?Math.max(-.295,b*radius):b*radius;
       lobes.push([dx,dy,dz]);
       const sinLobe=Math.sin(a*7);
-      orb(inside,x+r*dx*.92,y+r*height*dy*.92,z+r*dz*.92,r*(.175+.04*sinLobe),r*height*.18,r*(.186-.043*sinLobe));
+      orb(inside,x+r*dx*.92,y+r*height*dy*.92,z+r*dz*.92,r*(.134+.034*sinLobe),r*height*.14,r*(.142-.032*sinLobe));
     }
     for (let i=0;i<count(tree);i++) {
       const [cx,cy,cz]=lobes[i%lobes.length];
       const a=rand()*Math.PI*2, b=2*rand()-1, s=Math.sqrt(1-b*b);
       const l=clipped ? .3+rand()*.059 : .29+rand()*.17;
       const dx=cx+s*l*Math.sin(a), dy=cy+l*b, dz=cz+s*l*Math.cos(a);
-      const size=r*(.346+.19*rand())*(count(tree)<300?1.15:1);
+      const size=r*(.374+.206*rand())*(count(tree)<300?1.15:1);
       dummy.position.set(x+r*(dx+dy*tilt),y+r*height*(clipped?Math.max(-.48,dy):dy),z+r*dz);
       dummy.rotation.set((rand()-.5)*1.95,Math.atan2(dx,dz)+rand()*1.7-.85,rand()*6.28,'YXZ');
       dummy.scale.set(size,size*(clipped ? .84 : 1.04),size);
       dummy.updateMatrix();
       canopy.setMatrixAt(idx,dummy.matrix);
       const sun = Math.max(0, .43*dx+.72*dy-.54*dz);
-      const shade = (.71+rand()*.57)*(.59+sun*.62+dy*.26);
+      const shade = (.71+rand()*.57)*(.48+sun*.76+dy*.23);
       color.setRGB(shade*hue*(clipped?1.26:1.04),shade*(clipped?1.29:1.13),shade*(1.46-hue*.46));
       canopy.setColorAt(idx++,color);
     }
